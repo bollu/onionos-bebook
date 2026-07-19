@@ -48,12 +48,29 @@ HB_DIR      := third-party/harfbuzz/src
 HB_OBJECT   := $(OBJ_DIR)/harfbuzz_amalgam.o
 HB_CXXFLAGS := -DHAVE_FREETYPE=1 -DHB_NO_MT -I$(HB_DIR) $(FREETYPE_CFLAGS)
 
-INCLUDE  := -Isrc -I${SYSROOT}${PREFIX}/include/libxml2 -I$(HB_DIR) $(FREETYPE_CFLAGS)
+# On the device SDL lives at the default include root, so <SDL/SDL.h> resolves without
+# help. On a desktop with SDL under a prefix (e.g. Homebrew) it does not, so add the
+# includedir itself rather than pkg-config's --cflags, which points one level deeper.
+ifeq ($(PLATFORM),miyoomini)
+SDL_CFLAGS :=
+SDL_LIBS   := -lSDL
+else
+SDL_CFLAGS := $(shell pkg-config --cflags sdl 2>/dev/null) $(addprefix -I,$(shell pkg-config --variable=includedir sdl 2>/dev/null))
+SDL_LIBS   := $(shell pkg-config --libs sdl 2>/dev/null)
+endif
+
+INCLUDE  := -Isrc -I${SYSROOT}${PREFIX}/include/libxml2 -I$(HB_DIR) $(FREETYPE_CFLAGS) $(SDL_CFLAGS)
 
 ROTOZOOM_SRC := src/extern/rotozoom/SDL_rotozoom.c
 COMMON_SRC   := $(filter-out src/reader/main.cpp, $(wildcard src/filetypes/*.cpp src/filetypes/txt/*.cpp src/filetypes/epub/*.cpp src/reader/*.cpp src/reader/views/*.cpp src/reader/views/token_view/*.cpp src/sys/*.cpp src/text/*.cpp src/util/*.cpp src/doc_api/*.cpp src/extern/hash-library/*.cpp))
 READER_SRC   := $(COMMON_SRC) src/reader/main.cpp
-SANDBOX_SRC  := $(COMMON_SRC) $(wildcard src/sandbox/*.cpp)
+# text_specimen.cpp has its own main() and is built as a separate target.
+SANDBOX_SRC  := $(COMMON_SRC) $(filter-out src/sandbox/text_specimen.cpp, $(wildcard src/sandbox/*.cpp))
+
+# Standalone type-specimen renderer. Depends only on the text engine, SDL and FreeType,
+# deliberately: typography can then be iterated on without a working epub/zip/xml stack.
+SPECIMEN_SRC     := src/sandbox/text_specimen.cpp $(wildcard src/text/*.cpp)
+SPECIMEN_OBJECTS := $(SPECIMEN_SRC:%.cpp=$(OBJ_DIR)/%.o) $(HB_OBJECT)
 TEST_SRC     := $(COMMON_SRC) $(wildcard src/sys/tests/*.cpp src/reader/tests/*.cpp src/filetypes/epub/tests/*.cpp src/util/tests/*.cpp src/doc_api/tests/*.cpp)
 
 APP_READER_TARGET := bebook
@@ -102,9 +119,15 @@ $(APP_DIR)/$(APP_TEST_TARGET): $(TEST_OBJECTS)
 	@mkdir -p $(@D)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) -lgtest -lgtest_main
 
+specimen: build $(APP_DIR)/specimen
+
+$(APP_DIR)/specimen: $(SPECIMEN_OBJECTS)
+	@mkdir -p $(@D)
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(SDL_LIBS) $(FREETYPE_LIBS) -lstdc++
+
 -include $(DEPENDENCIES)
 
-.PHONY: all build clean debug release run_tests miyoo-mini-shell miyoo-mini-image
+.PHONY: all build clean debug release run_tests specimen miyoo-mini-shell miyoo-mini-image
 
 test: $(APP_DIR)/$(APP_TEST_TARGET)
 	$(APP_DIR)/$(APP_TEST_TARGET)
