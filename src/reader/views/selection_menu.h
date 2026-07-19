@@ -4,7 +4,7 @@
 #include "reader/view.h"
 #include "util/throttled.h"
 
-#include <SDL/SDL_ttf.h>
+#include "text/font.h"
 
 #include <functional>
 #include <string>

@@ -128,7 +128,7 @@ bool SelectionMenu::render(SDL_Surface *dest_surface, bool force_render)
     }
     needs_render = false;
 
-    TTF_Font *loaded_font = styling.get_loaded_font();
+    text::Font *loaded_font = styling.get_loaded_font();
 
     const SDL_PixelFormat *pixel_format = dest_surface->format;
 
@@ -176,7 +176,7 @@ bool SelectionMenu::render(SDL_Surface *dest_surface, bool force_render)
                 static_cast<Sint16>(y + line_padding / 2),
                 0, 0
             };
-            auto message = surface_unique_ptr { TTF_RenderUTF8_Shaded(
+            auto message = surface_unique_ptr { text::render_text_shaded(
                 loaded_font,
                 entry.c_str(),
                 is_highlighted ? hl_text_color : fg_color,

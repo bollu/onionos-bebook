@@ -1,6 +1,7 @@
 #include "./doc_addr.h"
 
 #include <iomanip>
+#include <sstream>
 
 std::string to_string(const DocAddr &address)
 {

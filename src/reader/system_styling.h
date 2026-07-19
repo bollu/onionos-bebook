@@ -7,7 +7,7 @@
 #include <memory>
 #include <string>
 
-#include <SDL/SDL_ttf.h>
+#include "text/font.h"
 
 struct SystemStylingState;
 
@@ -36,7 +36,7 @@ public:
     // Font
     void set_font_name(std::string font_name);
     const std::string &get_font_name() const;
-    TTF_Font *get_loaded_font() const;
+    text::Font *get_loaded_font() const;
 
     // Font size
     void set_font_size(uint32_t font_size);

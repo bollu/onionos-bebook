@@ -17,6 +17,7 @@
 #include "util/held_key_tracker.h"
 #include "util/key_value_file.h"
 #include "util/math.h"
+#include "util/screenshot.h"
 #include "util/sdl_font_cache.h"
 #include "util/task_queue.h"
 #include "util/timer.h"
@@ -191,7 +192,6 @@ int main(int argc, char **argv)
     // SDL Init
     SDL_Init(SDL_INIT_VIDEO);
     SDL_ShowCursor(SDL_DISABLE);
-    TTF_Init();
 
     // Surfaces
     SDL_Surface *video = SDL_SetVideoMode(SCREEN_WIDTH, SCREEN_HEIGHT, 32, SDL_HWSURFACE);
@@ -291,8 +291,38 @@ int main(int argc, char **argv)
     SDL_BlitSurface(screen, NULL, video, NULL);
     SDL_Flip(video);
 
+    // Development hook: BEBOOK_SCREENSHOT=<path> renders for a moment, writes the frame
+    // out as a PNG and exits. Lets the reader be inspected headlessly
+    // (SDL_VIDEODRIVER=dummy) and gives the typography work a way to diff pages.
+    const char *screenshot_path = SDL_getenv("BEBOOK_SCREENSHOT");
+    uint32_t screenshot_frames_left = screenshot_path ? 40 : 0;
+
     while (!quit)
     {
+        if (screenshot_path && screenshot_frames_left-- == 0)
+        {
+            task_queue.drain();  // let any async book load finish first
+
+            // BEBOOK_SCREENSHOT_PAGES=N pages forward before capturing, so a page of
+            // body text can be diffed rather than whatever the book opens on (usually
+            // the cover).
+            if (const char *pages = SDL_getenv("BEBOOK_SCREENSHOT_PAGES"))
+            {
+                for (int i = atoi(pages); i > 0; --i)
+                {
+                    view_stack.on_keypress(SW_BTN_RIGHT);
+                    task_queue.drain();
+                }
+            }
+
+            view_stack.render(screen, true);
+            if (!write_surface_png(screen, screenshot_path))
+            {
+                std::cerr << "Failed to write " << screenshot_path << std::endl;
+            }
+            break;
+        }
+
         bool ran_user_code = task_queue.drain();
 
         SDL_Event event;

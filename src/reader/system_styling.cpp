@@ -61,7 +61,7 @@ const std::string &SystemStyling::get_font_name() const
     return state->font_name;
 }
 
-TTF_Font *SystemStyling::get_loaded_font() const
+text::Font *SystemStyling::get_loaded_font() const
 {
     return cached_load_font(state->font_name, state->font_size);
 }

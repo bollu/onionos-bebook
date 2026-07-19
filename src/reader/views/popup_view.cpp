@@ -28,10 +28,10 @@ bool PopupView::render(SDL_Surface *dest_surface, bool force_render)
         return false;
     }
 
-    TTF_Font *font = cached_load_font(font_name, styling.get_font_size());
+    text::Font *font = cached_load_font(font_name, styling.get_font_size());
     const auto &theme = styling.get_loaded_color_theme();
 
-    auto text = surface_unique_ptr { TTF_RenderUTF8_Shaded(
+    auto text = surface_unique_ptr { text::render_text_shaded(
         font,
         message.c_str(),
         theme.main_text,

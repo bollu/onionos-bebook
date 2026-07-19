@@ -6,8 +6,14 @@
 
 #include "md5.h"
 
-#ifndef _MSC_VER
+// <endian.h> is glibc-specific; Apple platforms spell it <machine/endian.h>. The header
+// is only consulted for __BYTE_ORDER, so either spelling serves.
+#if !defined(_MSC_VER)
+#if defined(__APPLE__)
+#include <machine/endian.h>
+#else
 #include <endian.h>
+#endif
 #endif
 
 

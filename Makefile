@@ -7,7 +7,18 @@ PREFIX ?= /usr
 
 WARNFLAGS := -pedantic-errors -Wall -Wextra
 CXXFLAGS := -std=c++17 -O2
-LDFLAGS  := -lstdc++ -lSDL -lSDL_ttf -lSDL_image -lzip -lxml2 -lstdc++fs
+LDFLAGS  := -lstdc++
+
+IS_CLANG := $(shell $(CROSS_COMPILE)c++ --version 2>/dev/null | grep -c clang)
+
+ifeq ($(IS_CLANG),0)
+# GCC before 9 keeps std::filesystem in a separate library.
+LDFLAGS := $(LDFLAGS) -lstdc++fs
+else
+# Homebrew's zip.h annotates its API with clang's _Nullable/_Nonnull extension, which
+# -pedantic-errors otherwise rejects. Our own code is still held to the strict setting.
+WARNFLAGS := $(WARNFLAGS) -Wno-nullability-extension
+endif
 
 # FreeType. Present in the miyoomini sysroot (2.10.1), so no bundling is needed;
 # on desktop, ask pkg-config.
@@ -32,8 +43,6 @@ LDFLAGS := $(LDFLAGS) \
 	-Wl,-rpath-link,cross-compile/miyoo-mini/lib
 endif
 
-LDFLAGS := $(LDFLAGS) $(FREETYPE_LIBS)
-
 CXX      := $(CROSS_COMPILE)c++
 BUILD    := ./build
 OBJ_DIR  := $(BUILD)/objects
@@ -48,18 +57,30 @@ HB_DIR      := third-party/harfbuzz/src
 HB_OBJECT   := $(OBJ_DIR)/harfbuzz_amalgam.o
 HB_CXXFLAGS := -DHAVE_FREETYPE=1 -DHB_NO_MT -I$(HB_DIR) $(FREETYPE_CFLAGS)
 
-# On the device SDL lives at the default include root, so <SDL/SDL.h> resolves without
-# help. On a desktop with SDL under a prefix (e.g. Homebrew) it does not, so add the
-# includedir itself rather than pkg-config's --cflags, which points one level deeper.
+# On the device everything lives at the default prefix, so plain -l flags resolve. On a
+# desktop the libraries sit under an arbitrary prefix (e.g. Homebrew), so ask
+# pkg-config for both the search paths and the include dirs.
+#
+# For SDL specifically, add the includedir itself rather than only pkg-config's
+# --cflags: the latter points at <prefix>/include/SDL, but the sources spell their
+# includes <SDL/SDL.h>.
 ifeq ($(PLATFORM),miyoomini)
 SDL_CFLAGS :=
 SDL_LIBS   := -lSDL
+DEP_CFLAGS := -I${SYSROOT}${PREFIX}/include/libxml2
+DEP_LIBS   := -lzip -lxml2
 else
 SDL_CFLAGS := $(shell pkg-config --cflags sdl 2>/dev/null) $(addprefix -I,$(shell pkg-config --variable=includedir sdl 2>/dev/null))
 SDL_LIBS   := $(shell pkg-config --libs sdl 2>/dev/null)
+DEP_CFLAGS := $(shell pkg-config --cflags libzip libxml-2.0 2>/dev/null)
+DEP_LIBS   := $(shell pkg-config --libs libzip libxml-2.0 2>/dev/null)
 endif
 
-INCLUDE  := -Isrc -I${SYSROOT}${PREFIX}/include/libxml2 -I$(HB_DIR) $(FREETYPE_CFLAGS) $(SDL_CFLAGS)
+INCLUDE  := -Isrc $(DEP_CFLAGS) -I$(HB_DIR) $(FREETYPE_CFLAGS) $(SDL_CFLAGS)
+
+# Appended only once every pkg-config-derived variable above exists. LDFLAGS is a :=
+# variable, so referencing them any earlier would silently expand to nothing.
+LDFLAGS := $(LDFLAGS) $(SDL_LIBS) $(FREETYPE_LIBS) $(DEP_LIBS)
 
 ROTOZOOM_SRC := src/extern/rotozoom/SDL_rotozoom.c
 COMMON_SRC   := $(filter-out src/reader/main.cpp, $(wildcard src/filetypes/*.cpp src/filetypes/txt/*.cpp src/filetypes/epub/*.cpp src/reader/*.cpp src/reader/views/*.cpp src/reader/views/token_view/*.cpp src/sys/*.cpp src/text/*.cpp src/util/*.cpp src/doc_api/*.cpp src/extern/hash-library/*.cpp))

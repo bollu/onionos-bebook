@@ -38,16 +38,16 @@ bool SettingsView::render(SDL_Surface *dest_surface, bool force_render)
 {
     if (needs_render || force_render)
     {
-        TTF_Font *sys_font = cached_load_font(font_name, sys_styling.get_font_size());
-        TTF_Font *user_font = sys_styling.get_loaded_font();
+        text::Font *sys_font = cached_load_font(font_name, sys_styling.get_font_size());
+        text::Font *user_font = sys_styling.get_loaded_font();
         const auto &theme = sys_styling.get_loaded_color_theme();
 
         constexpr int style_normal = 0;
         constexpr int style_hl = 1;
         constexpr int style_label = 2;
 
-        auto render_text = [&](const char *str, int style, TTF_Font *font = nullptr) {
-            return surface_unique_ptr { TTF_RenderUTF8_Shaded(
+        auto render_text = [&](const char *str, int style, text::Font *font = nullptr) {
+            return surface_unique_ptr { text::render_text_shaded(
                 font ? font : sys_font,
                 str,
                 style == style_normal ?

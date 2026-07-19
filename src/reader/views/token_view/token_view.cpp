@@ -14,18 +14,12 @@
 #include <stdexcept>
 namespace {
 
-bool line_fits_on_screen(TTF_Font *font, int avail_width, const char *s, uint32_t len)
+bool line_fits_on_screen(text::Font *font, int avail_width, const char *s, uint32_t len)
 {
-    int w = avail_width, h;
-
-    char *mut_s = (char*)s;
-    char replaced = mut_s[len];
-    mut_s[len] = 0;
-
-    TTF_SizeUTF8(font, mut_s, &w, &h);
-    mut_s[len] = replaced;
-
-    return w <= avail_width;
+    // Measured from the exact 26.6 shaped advance. The old SDL_ttf path had to
+    // temporarily poke a NUL into the caller's buffer (casting away const) because
+    // TTF_SizeUTF8 only accepted C strings; the shaper takes an explicit length.
+    return text::text_width(font, s, len) <= text::int_to_fixed(avail_width);
 }
 
 }  // namespace
@@ -37,7 +31,7 @@ struct TokenViewState
     const uint32_t sys_styling_sub_id;
     const uint32_t token_view_styling_sub_id;
 
-    TTF_Font *current_font = nullptr;
+    text::Font *current_font = nullptr;
 
     const int line_padding = 4;
     int line_height;
@@ -142,7 +136,7 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
 
     scroll(0);  // Will adjust scroll position if necessary for end of book
 
-    TTF_Font *font = state->current_font;
+    text::Font *font = state->current_font;
     const auto &theme = state->sys_styling.get_loaded_color_theme();
     const int line_height = state->line_height;
     const int line_padding = state->line_padding;
@@ -172,13 +166,24 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
             {
                 const auto *text_line = static_cast<const TextLine *>(line);
                 const char *s = text_line->text.c_str();
-                auto surface = surface_unique_ptr { TTF_RenderUTF8_Shaded(font, s, theme.main_text, theme.background) };
-                SDL_Rect dest_rect = {
-                    static_cast<Sint16>(line_padding + (text_line->centered ? (SCREEN_WIDTH - 2 * line_padding - surface->w) /2 : 0)),
-                    static_cast<Sint16>(line_y + line_padding / 2),
-                    0, 0
-                };
-                SDL_BlitSurface(surface.get(), nullptr, dest_surface, &dest_rect);
+
+                int x = line_padding;
+                if (text_line->centered)
+                {
+                    int w = 0;
+                    text::text_size(font, s, &w, nullptr);
+                    x += (SCREEN_WIDTH - 2 * line_padding - w) / 2;
+                }
+
+                // Drawn straight onto the destination rather than into a per-line
+                // surface that is then blitted: no allocation on the scroll path, and
+                // glyphs keep their fractional horizontal positions instead of being
+                // snapped to an integer surface origin.
+                text::draw_text(
+                    dest_surface, font, s,
+                    x, line_y + line_padding / 2 + text::font_ascent(font),
+                    theme.main_text, theme.background
+                );
             }
             else if (line->type == DisplayLine::Type::Image || (line->type == DisplayLine::Type::ImageRef && i == 0))
             {
@@ -255,35 +260,42 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
         line_y = padding_y + num_text_display_lines * line_height;
         SDL_Rect title_crop_rect = {0, 0, 0, (Uint16)line_height};
 
+        const int title_baseline = line_y + line_padding / 2 + text::font_ascent(font);
+
         // Progress
         {
             char percent_str[32];
             snprintf(percent_str, sizeof(percent_str), " %d%%", state->title_progress_percent);
 
-            SDL_Surface *page_surface = TTF_RenderUTF8_Shaded(font, percent_str, theme.secondary_text, theme.background);
+            int percent_w = 0;
+            text::text_size(font, percent_str, &percent_w, nullptr);
 
-            SDL_Rect dest_rect = {
-                static_cast<Sint16>(SCREEN_WIDTH - page_surface->w - line_padding),
-                static_cast<Sint16>(line_y + line_padding / 2),
-                0, 0
-            };
-            title_crop_rect.w = SCREEN_WIDTH - line_padding * 2 - page_surface->w;
+            text::draw_text(
+                dest_surface, font, percent_str,
+                SCREEN_WIDTH - percent_w - line_padding, title_baseline,
+                theme.secondary_text, theme.background
+            );
 
-            SDL_BlitSurface(page_surface, nullptr, dest_surface, &dest_rect);
-            SDL_FreeSurface(page_surface);
+            title_crop_rect.w = SCREEN_WIDTH - line_padding * 2 - percent_w;
         }
 
-        // Toc item
+        // Toc item. Clipped rather than cropped from an oversized surface, so a long
+        // chapter name is truncated at the progress readout instead of overrunning it.
         if (state->title.size() > 0)
         {
-            SDL_Rect dest_rect = {
+            SDL_Rect clip = {
                 static_cast<Sint16>(line_padding),
-                static_cast<Sint16>(line_y + line_padding / 2),
-                0, 0
+                static_cast<Sint16>(line_y),
+                static_cast<Uint16>(title_crop_rect.w > 0 ? title_crop_rect.w : 0),
+                static_cast<Uint16>(line_height)
             };
-            SDL_Surface *surface = TTF_RenderUTF8_Shaded(font, state->title.c_str(), theme.secondary_text, theme.background);
-            SDL_BlitSurface(surface, &title_crop_rect, dest_surface, &dest_rect);
-            SDL_FreeSurface(surface);
+
+            text::draw_text(
+                dest_surface, font, state->title.c_str(),
+                line_padding, title_baseline,
+                theme.secondary_text, theme.background,
+                &clip
+            );
         }
     }
 
