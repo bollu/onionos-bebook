@@ -2,9 +2,11 @@
 #define DOC_TOKEN_H_
 
 #include "./doc_addr.h"
+#include "text/text_types.h"
 
 #include <filesystem>
 #include <string>
+#include <vector>
 
 enum class TokenType
 {
@@ -30,8 +32,10 @@ protected:
 struct TextDocToken : public DocToken
 {
     std::string text;
+    // Empty means the whole token is Regular, which is the overwhelmingly common case.
+    std::vector<text::StyleRun> style_runs;
 
-    TextDocToken(DocAddr address, const std::string &text);
+    TextDocToken(DocAddr address, const std::string &text, std::vector<text::StyleRun> style_runs = {});
     bool operator==(const DocToken &other) const override;
     std::string to_string() const override;
 };
@@ -39,8 +43,9 @@ struct TextDocToken : public DocToken
 struct HeaderDocToken : public DocToken
 {
     std::string text;
+    std::vector<text::StyleRun> style_runs;
 
-    HeaderDocToken(DocAddr address, const std::string &text);
+    HeaderDocToken(DocAddr address, const std::string &text, std::vector<text::StyleRun> style_runs = {});
     bool operator==(const DocToken &other) const override;
     std::string to_string() const override;
 };
@@ -58,8 +63,9 @@ struct ListItemDocToken : public DocToken
 {
     std::string text;
     int nest_level;
+    std::vector<text::StyleRun> style_runs;
 
-    ListItemDocToken(DocAddr address, const std::string &text, int nest_level);
+    ListItemDocToken(DocAddr address, const std::string &text, int nest_level, std::vector<text::StyleRun> style_runs = {});
     bool operator==(const DocToken &other) const override;
     std::string to_string() const override;
 };

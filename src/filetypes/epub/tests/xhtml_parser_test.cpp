@@ -224,3 +224,123 @@ TEST(XHTML_PARSER, capture_ids)
 
     ASSERT_EQ(expected_ids, ids);
 }
+
+// Inline styling ------------------------------------------------------------------
+
+namespace
+{
+
+// Renders a token's styling as a readable mask, one character per byte of text:
+// '.' regular, 'i' italic, 'b' bold, 'B' bold italic. Comparing masks makes an
+// off-by-one in the offset mapping obvious, which comparing run vectors does not.
+std::string style_mask(const std::string &text, const std::vector<text::StyleRun> &runs)
+{
+    std::string mask(text.size(), '.');
+    for (const auto &run : runs)
+    {
+        for (uint32_t i = run.offset; i < run.offset + run.length && i < mask.size(); ++i)
+        {
+            switch (run.style)
+            {
+                case text::Style::Regular:    mask[i] = '.'; break;
+                case text::Style::Italic:     mask[i] = 'i'; break;
+                case text::Style::Bold:       mask[i] = 'b'; break;
+                case text::Style::BoldItalic: mask[i] = 'B'; break;
+            }
+        }
+    }
+    return mask;
+}
+
+// Skips the empty text tokens the parser emits as paragraph separators.
+const TextDocToken &first_text_token(const std::vector<std::unique_ptr<DocToken>> &tokens)
+{
+    for (const auto &t : tokens)
+    {
+        if (t->type == TokenType::Text)
+        {
+            const auto &text_token = static_cast<const TextDocToken &>(*t);
+            if (!text_token.text.empty())
+            {
+                return text_token;
+            }
+        }
+    }
+    throw std::runtime_error("no non-empty text token");
+}
+
+} // namespace
+
+TEST(XHTML_PARSER, plain_paragraph_has_no_style_runs)
+{
+    auto tokens = _parse_xhtml_tokens("<html><body><p>hello world</p></body></html>");
+    const auto &token = first_text_token(tokens);
+
+    EXPECT_EQ(token.text, "hello world");
+    // Nothing stored when everything is regular, so rendering can skip the styled path.
+    EXPECT_TRUE(token.style_runs.empty());
+}
+
+TEST(XHTML_PARSER, emphasis_maps_onto_the_compacted_text)
+{
+    auto tokens = _parse_xhtml_tokens("<html><body><p>say <em>yes</em> now</p></body></html>");
+    const auto &token = first_text_token(tokens);
+
+    EXPECT_EQ(token.text, "say yes now");
+    EXPECT_EQ(style_mask(token.text, token.style_runs),
+              "....iii....");
+}
+
+TEST(XHTML_PARSER, strong_and_alternate_spellings)
+{
+    auto tokens = _parse_xhtml_tokens(
+        "<html><body><p>a <strong>b</strong> c <b>d</b> e <i>f</i></p></body></html>"
+    );
+    const auto &token = first_text_token(tokens);
+
+    EXPECT_EQ(token.text, "a b c d e f");
+    EXPECT_EQ(style_mask(token.text, token.style_runs),
+              "..b...b...i");
+}
+
+TEST(XHTML_PARSER, nested_emphasis_and_strong_combine)
+{
+    auto tokens = _parse_xhtml_tokens(
+        "<html><body><p>x<em>y<strong>z</strong></em></p></body></html>"
+    );
+    const auto &token = first_text_token(tokens);
+
+    EXPECT_EQ(token.text, "xyz");
+    EXPECT_EQ(style_mask(token.text, token.style_runs), ".iB");
+}
+
+// Whitespace collapsing shifts every offset after it, which is exactly the case a
+// naive length-accumulating implementation gets wrong.
+TEST(XHTML_PARSER, style_offsets_survive_whitespace_compaction)
+{
+    auto tokens = _parse_xhtml_tokens(
+        "<html><body><p>   one    <em>two</em>     three   </p></body></html>"
+    );
+    const auto &token = first_text_token(tokens);
+
+    EXPECT_EQ(token.text, "one two three");
+    EXPECT_EQ(style_mask(token.text, token.style_runs),
+              "....iii......");
+}
+
+TEST(XHTML_PARSER, emphasis_inside_a_heading_is_kept)
+{
+    auto tokens = _parse_xhtml_tokens("<html><body><h1>a <em>b</em></h1></body></html>");
+
+    const HeaderDocToken *header = nullptr;
+    for (const auto &t : tokens)
+    {
+        if (t->type == TokenType::Header)
+        {
+            header = static_cast<const HeaderDocToken *>(t.get());
+        }
+    }
+    ASSERT_NE(header, nullptr);
+    EXPECT_EQ(header->text, "a b");
+    EXPECT_EQ(style_mask(header->text, header->style_runs), "..i");
+}

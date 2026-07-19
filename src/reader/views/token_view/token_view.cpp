@@ -14,6 +14,7 @@
 
 #include "text/hyphenate.h"
 #include "text/line_break.h"
+#include "text/styled_text.h"
 
 #include <stdexcept>
 
@@ -30,9 +31,17 @@ std::vector<text::Line> layout_paragraph_with(
     bool justify,
     bool hyphenate,
     const char *s,
-    uint32_t len
+    uint32_t len,
+    const std::vector<text::StyleRun> &style_runs
 )
 {
+    text::StyledText styled;
+    styled.text = s;
+    styled.length = len;
+    styled.runs = style_runs.empty() ? nullptr : &style_runs;
+    styled.family = font->family;
+    styled.size_px = font->size_px;
+
     text::BreakOptions options;
     options.line_width = text::int_to_fixed(avail_width);
     options.hyphenate = hyphenate;
@@ -42,8 +51,10 @@ std::vector<text::Line> layout_paragraph_with(
 
     auto lines = text::break_paragraph(
         s, len,
-        [font, s](uint32_t offset, uint32_t length) {
-            return text::text_width(font, s + offset, length);
+        // Measured through the styled path, so a range spanning a switch to italic is
+        // summed across both faces rather than measured entirely in the regular one.
+        [&styled](uint32_t offset, uint32_t length) {
+            return text::measure_styled(styled, offset, length);
         },
         options,
         hyphenate ? text::HyphenateFn(text::hyphenate_word) : nullptr
@@ -135,14 +146,15 @@ struct TokenViewState
           line_scroller(
               reader,
               address,
-              [this](const char *s, uint32_t len) {
+              [this](const char *s, uint32_t len, const std::vector<text::StyleRun> &runs) {
                   return layout_paragraph_with(
                       current_font,
                       text_width(),
                       this->token_view_styling.get_justify(),
                       this->token_view_styling.get_hyphenate(),
                       s,
-                      len
+                      len,
+                      runs
                   );
               },
               line_height
@@ -213,14 +225,19 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
             if (line->type == DisplayLine::Type::Text)
             {
                 const auto *text_line = static_cast<const TextLine *>(line);
-                const char *s = text_line->text.c_str();
                 const uint32_t len = static_cast<uint32_t>(text_line->text.size());
+
+                text::StyledText styled;
+                styled.text = text_line->text.c_str();
+                styled.length = len;
+                styled.runs = text_line->style_runs.empty() ? nullptr : &text_line->style_runs;
+                styled.family = font->family;
+                styled.size_px = font->size_px;
 
                 int x = margin_x;
                 if (text_line->centered)
                 {
-                    int w = 0;
-                    text::text_size(font, s, &w, nullptr);
+                    const int w = text::fixed_round(text::measure_styled(styled, 0, len));
                     x += (state->text_width() - w) / 2;
                 }
 
@@ -235,8 +252,8 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
                     ? 0
                     : text_line->target_width - text_line->natural_width;
 
-                text::draw_text_justified(
-                    dest_surface, font, s, len,
+                text::draw_styled_line(
+                    dest_surface, styled, 0, len,
                     extra, text_line->stretch_gaps, text_line->trailing_hyphen,
                     x, line_y + leading_above + ascent,
                     theme.main_text, theme.background

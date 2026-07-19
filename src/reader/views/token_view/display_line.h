@@ -2,6 +2,7 @@
 #define DISPLAY_LINE_H_
 
 #include "doc_api/doc_addr.h"
+#include "text/styled_text.h"
 #include "text/text_types.h"
 
 #include <filesystem>
@@ -38,6 +39,10 @@ struct TextLine: public DisplayLine
     text::Fixed natural_width = 0;
     text::Fixed target_width = 0;
     uint32_t stretch_gaps = 0;
+
+    // Styling of this line only, with offsets rebased to the start of `text`. Empty when
+    // the line is entirely Regular, which lets rendering take the unstyled fast path.
+    std::vector<text::StyleRun> style_runs;
 
     TextLine(DocAddr addr, const std::string& text, bool centered = false);
     virtual ~TextLine() = default;

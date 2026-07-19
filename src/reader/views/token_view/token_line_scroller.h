@@ -4,6 +4,7 @@
 #include "./display_line.h"
 
 #include "text/line_break.h"
+#include "text/styled_text.h"
 
 #include "doc_api/doc_addr.h"
 #include "doc_api/doc_reader.h"
@@ -24,7 +25,7 @@ class TokenLineScroller
     // Lays out one paragraph into lines. Injected rather than computed here so the
     // scroller stays independent of fonts and screen geometry; the view supplies a
     // closure over its current font, column width and justification settings.
-    std::function<std::vector<text::Line>(const char *, uint32_t)> layout_paragraph;
+    std::function<std::vector<text::Line>(const char *, uint32_t, const std::vector<text::StyleRun> &)> layout_paragraph;
 
     std::optional<int> global_first_line;
     std::optional<int> global_end_line;
@@ -48,7 +49,7 @@ public:
     TokenLineScroller(
         const std::shared_ptr<DocReader> reader,
         DocAddr address,
-        std::function<std::vector<text::Line>(const char *, uint32_t)> layout_paragraph,
+        std::function<std::vector<text::Line>(const char *, uint32_t, const std::vector<text::StyleRun> &)> layout_paragraph,
         uint32_t line_height_pixels
     );
 

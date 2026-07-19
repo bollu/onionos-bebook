@@ -6,6 +6,7 @@
 #include "./util/str_utils.h"
 
 #include "doc_api/token_addressing.h"
+#include "text/styled_text.h"
 
 #include <libxml/parser.h>
 
@@ -49,6 +50,8 @@ enum class ElementType
     Table,
     Tr,
     Td,
+    Emphasis,
+    Strong,
 };
 
 const std::unordered_map<std::string, ElementType> _elem_name_to_enum {
@@ -67,6 +70,13 @@ const std::unordered_map<std::string, ElementType> _elem_name_to_enum {
     {"table", ElementType::Table},
     {"tr",    ElementType::Tr},
     {"td",    ElementType::Td},
+    {"em",     ElementType::Emphasis},
+    {"i",      ElementType::Emphasis},
+    {"cite",   ElementType::Emphasis},
+    {"dfn",    ElementType::Emphasis},
+    {"var",    ElementType::Emphasis},
+    {"strong", ElementType::Strong},
+    {"b",      ElementType::Strong},
 };
 
 ElementType elem_name_to_enum(const xmlChar *elem_name)
@@ -123,13 +133,15 @@ struct Node
     xmlNodePtr node;
     std::string text;
     int list_depth;
+    text::Style style;
 
-    Node(Type type, DocAddr address, xmlNodePtr node, std::string text, int list_depth)
+    Node(Type type, DocAddr address, xmlNodePtr node, std::string text, int list_depth, text::Style style)
         : type(type)
         , address(address)
         , node(node)
         , text(std::move(text))
         , list_depth(list_depth)
+        , style(style)
     {
     }
 
@@ -181,6 +193,18 @@ class NodeProcessor
     int header_depth = 0;
     int table_depth = 0;
 
+    // Counted rather than flagged, since these elements nest and overlap freely.
+    int emphasis_depth = 0;
+    int strong_depth = 0;
+
+    text::Style current_style() const
+    {
+        text::Style style = text::Style::Regular;
+        style = text::style_with_italic(style, emphasis_depth > 0);
+        style = text::style_with_bold(style, strong_depth > 0);
+        return style;
+    }
+
     DocAddr current_address;
 
     std::vector<Node> nodes;
@@ -199,7 +223,7 @@ class NodeProcessor
     void emit_node(int node_depth, Node::Type type, xmlNodePtr node, std::string text = "")
     {
         attach_pending_ids(current_address);
-        nodes.emplace_back(type, current_address, node, std::move(text), list_depth);
+        nodes.emplace_back(type, current_address, node, std::move(text), list_depth, current_style());
         DEBUG_LOG("[node: " << nodes.back().to_string() << "]");
     }
 
@@ -298,6 +322,12 @@ public:
             case ElementType::Image:
                 emit_node(node_depth, Node::Type::Image, node);
                 break;
+            case ElementType::Emphasis:
+                ++emphasis_depth;
+                break;
+            case ElementType::Strong:
+                ++strong_depth;
+                break;
             default:
                 break;
         }
@@ -344,6 +374,12 @@ public:
                 break;
             case ElementType::Td:
                 emit_node(node_depth, Node::Type::InlineText, node, SPACE);
+                break;
+            case ElementType::Emphasis:
+                if (emphasis_depth > 0) { --emphasis_depth; }
+                break;
+            case ElementType::Strong:
+                if (strong_depth > 0) { --strong_depth; }
                 break;
             default:
                 break;
@@ -440,21 +476,51 @@ void generate_doc_tokens(
                         substrings.push_back(nodes[j].text.c_str());
                     }
 
-                    std::string text = compact_strings(substrings);
+                    // Whitespace compaction moves everything, so the styles have to be
+                    // mapped onto the joined result by asking where each contributing
+                    // text node ended up rather than by tracking lengths.
+                    std::vector<uint32_t> node_offsets;
+                    std::string text = compact_strings(substrings, node_offsets);
                     if (text.size())
                     {
+                        std::vector<text::StyleRun> style_runs;
+                        style_runs.reserve(group_size);
+                        for (uint32_t j = 0; j < group_size; ++j)
+                        {
+                            const uint32_t start = node_offsets[j];
+                            const uint32_t end = (j + 1 < group_size)
+                                ? node_offsets[j + 1]
+                                : static_cast<uint32_t>(text.size());
+                            if (end > start)
+                            {
+                                style_runs.push_back(
+                                    text::StyleRun{start, end - start, nodes[i + j].style}
+                                );
+                            }
+                        }
+                        text::normalize_runs(style_runs);
+
+                        // Styling every character the same is the overwhelmingly common
+                        // case; storing nothing lets the renderer skip the styled path.
+                        if (style_runs.size() == 1 && style_runs[0].style == text::Style::Regular)
+                        {
+                            style_runs.clear();
+                        }
+
                         if (head.type == Node::Type::InlineText)
                         {
                             tokens_out.push_back(std::make_unique<TextDocToken>(
                                 address,
-                                text
+                                text,
+                                std::move(style_runs)
                             ));
                         }
                         else if (head.type == Node::Type::InlineHeader)
                         {
                             tokens_out.push_back(std::make_unique<HeaderDocToken>(
                                 address,
-                                text
+                                text,
+                                std::move(style_runs)
                             ));
                         }
                         else
@@ -462,7 +528,8 @@ void generate_doc_tokens(
                             tokens_out.push_back(std::make_unique<ListItemDocToken>(
                                 address,
                                 text,
-                                head.list_depth
+                                head.list_depth,
+                                std::move(style_runs)
                             ));
                         }
 

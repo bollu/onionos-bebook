@@ -84,25 +84,37 @@ std::vector<std::unique_ptr<DisplayLine>> TokenLineScroller::render_display_line
     {
         std::string text;
         uint32_t extra_text_width = 0;
+        std::vector<text::StyleRun> style_runs;
 
         if (token.type == TokenType::Text)
         {
-            text = static_cast<const TextDocToken &>(token).text;
+            const auto &text_token = static_cast<const TextDocToken &>(token);
+            text = text_token.text;
+            style_runs = text_token.style_runs;
         }
         else if (token.type == TokenType::ListItem)
         {
             const ListItemDocToken &list_token = static_cast<const ListItemDocToken &>(token);
             int nest_level = list_token.nest_level;
+            style_runs = list_token.style_runs;
             std::string prefix = std::string(
                 (nest_level > 1 ? nest_level - 1 : 0) * 2,
                 ' '
             ) + BULLET + " ";
             text = prefix + list_token.text;
             extra_text_width = get_address_width(prefix);
+
+            // The bullet is prepended to the text, so every style run shifts with it.
+            for (auto &run : style_runs)
+            {
+                run.offset += static_cast<uint32_t>(prefix.size());
+            }
         }
         else if (token.type == TokenType::Header)
         {
-            text = static_cast<const HeaderDocToken &>(token).text;
+            const auto &header_token = static_cast<const HeaderDocToken &>(token);
+            text = header_token.text;
+            style_runs = header_token.style_runs;
         }
         else
         {
@@ -114,7 +126,7 @@ std::vector<std::unique_ptr<DisplayLine>> TokenLineScroller::render_display_line
 
         const bool centered = token.type == TokenType::Header;
 
-        for (const auto &laid_out : layout_paragraph(text.c_str(), static_cast<uint32_t>(text.size())))
+        for (const auto &laid_out : layout_paragraph(text.c_str(), static_cast<uint32_t>(text.size()), style_runs))
         {
             std::string line_text = text.substr(laid_out.offset, laid_out.length);
 
@@ -123,6 +135,11 @@ std::vector<std::unique_ptr<DisplayLine>> TokenLineScroller::render_display_line
             display_line->natural_width = laid_out.natural_width;
             display_line->target_width = laid_out.target_width;
             display_line->stretch_gaps = laid_out.stretch_gaps;
+            if (!style_runs.empty())
+            {
+                display_line->style_runs =
+                    text::slice_runs(style_runs, laid_out.offset, laid_out.length);
+            }
             lines.push_back(std::move(display_line));
 
             // Addresses advance by the non-whitespace characters a line consumed, which
@@ -206,7 +223,7 @@ void TokenLineScroller::initialize_buffer_at(DocAddr address)
 TokenLineScroller::TokenLineScroller(
     const std::shared_ptr<DocReader> reader,
     DocAddr address,
-    std::function<std::vector<text::Line>(const char *, uint32_t)> layout_paragraph,
+    std::function<std::vector<text::Line>(const char *, uint32_t, const std::vector<text::StyleRun> &)> layout_paragraph,
     uint32_t line_height_pixels
 ) : reader(reader),
     forward_it(nullptr),

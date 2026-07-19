@@ -2,6 +2,7 @@
 
 #include "util/str_utils.h"
 
+#include <algorithm>
 #include <cstring>
 
 std::string compact_whitespace(const char *str)
@@ -34,6 +35,15 @@ std::string compact_whitespace(const char *str)
 
 std::string compact_strings(const std::vector<const char*> &strings)
 {
+    std::vector<uint32_t> ignored;
+    return compact_strings(strings, ignored);
+}
+
+std::string compact_strings(
+    const std::vector<const char*> &strings,
+    std::vector<uint32_t> &out_offsets
+)
+{
     std::string result;
     {
         uint32_t upper_size = 0;
@@ -43,6 +53,9 @@ std::string compact_strings(const std::vector<const char*> &strings)
         }
         result.reserve(upper_size);
     }
+
+    out_offsets.clear();
+    out_offsets.reserve(strings.size());
 
     for (const char *str : strings)
     {
@@ -60,6 +73,7 @@ std::string compact_strings(const std::vector<const char*> &strings)
             substring = strip_whitespace_left(substring);
         }
 
+        out_offsets.push_back(static_cast<uint32_t>(result.size()));
         result.append(substring);
     }
 
@@ -67,5 +81,13 @@ std::string compact_strings(const std::vector<const char*> &strings)
     {
         result = strip_whitespace_right(result);
     }
+
+    // The trailing strip can land behind offsets recorded for inputs that contributed
+    // only whitespace at the very end.
+    for (auto &offset : out_offsets)
+    {
+        offset = std::min<uint32_t>(offset, static_cast<uint32_t>(result.size()));
+    }
+
     return result;
 }
