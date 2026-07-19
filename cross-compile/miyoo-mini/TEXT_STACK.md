@@ -8,12 +8,12 @@ Findings from inspecting the union-miyoomini-toolchain sysroot
 
 ```
 usr/include/freetype2/          ft2build.h, freetype/*.h  (incl. ftcolor.h)
-usr/lib/libfreetype.so.6.17.1   -> FreeType 2.10.4
+usr/lib/libfreetype.so.6.17.1   -> FreeType 2.10.1
 usr/lib/libfreetype.a           static archive also present
 usr/lib/pkgconfig/freetype2.pc
 ```
 
-2.10.4 covers everything bebook's text engine needs: `FT_LOAD_TARGET_LIGHT`
+2.10.1 covers everything bebook's text engine needs: `FT_LOAD_TARGET_LIGHT`
 (vertical-only hinting, the correct pairing with fractional pen positioning),
 the autofit/CFF stem-darkening controls, and 26.6 fixed-point metrics.
 
@@ -44,6 +44,28 @@ requires only C++11 and so is comfortably within the toolchain's GCC 8.3. It is 
 FreeType is linked normally against the sysroot's `libfreetype.so.6` — the firmware
 already ships a FreeType for its own SDL_ttf, and we are linking the same soname the
 toolchain was built against.
+
+### Verified end to end
+
+Cross-compiled inside the container on the real toolchain:
+
+```
+compiler          arm-linux-gnueabihf-c++ (Linaro GCC 8.2-2018.08~dev) 8.3.0
+sysroot FreeType  2.10.1
+sysroot SDL_ttf   2.0.11   (the SDL 1.2 ceiling; there is no 2.20 for SDL 1.2)
+harfbuzz.cc       -marm -mtune=cortex-a7 -mfpu=neon-vfpv4 -march=armv7ve+simd
+                  -> 15s, 1.6MB object, no errors
+```
+
+## Container image
+
+Upstream union-miyoomini-toolchain's own Dockerfile is pinned to `debian:buster-slim`.
+Buster is EOL and has been dropped from deb.debian.org, so its `apt-get update` now
+fails with 404s on the Release files and the image cannot be built at all.
+
+`cross-compile/miyoo-mini/Dockerfile` replaces it: same toolchain tarball (v0.0.3,
+selected by host arch), on `debian:bookworm-slim`. `make miyoo-mini-shell` builds and
+enters it, using podman or docker, whichever is on PATH.
 
 ## Why HarfBuzz earns its place
 

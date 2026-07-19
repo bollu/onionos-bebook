@@ -102,13 +102,22 @@ $(APP_DIR)/$(APP_TEST_TARGET): $(TEST_OBJECTS)
 
 -include $(DEPENDENCIES)
 
-.PHONY: all build clean debug release run_tests miyoo-mini-shell
+.PHONY: all build clean debug release run_tests miyoo-mini-shell miyoo-mini-image
 
 test: $(APP_DIR)/$(APP_TEST_TARGET)
 	$(APP_DIR)/$(APP_TEST_TARGET)
 
-miyoo-mini-shell:
-	-$(MAKE) -C cross-compile/miyoo-mini/union-miyoomini-toolchain shell WORKSPACE_DIR=$(shell pwd)
+# Uses our own Dockerfile rather than the union-miyoomini-toolchain submodule's, whose
+# debian:buster base is EOL and no longer apt-updatable. Podman and docker are
+# interchangeable here; whichever is on PATH wins.
+CONTAINER       ?= $(shell command -v podman 2>/dev/null || command -v docker 2>/dev/null)
+TOOLCHAIN_IMAGE := miyoomini-toolchain
+
+miyoo-mini-image:
+	$(CONTAINER) build -t $(TOOLCHAIN_IMAGE) -f cross-compile/miyoo-mini/Dockerfile cross-compile/miyoo-mini
+
+miyoo-mini-shell: miyoo-mini-image
+	$(CONTAINER) run -it --rm -v "$(shell pwd)":/root/workspace:z -w /root/workspace $(TOOLCHAIN_IMAGE) /bin/bash
 
 build:
 	@mkdir -p $(APP_DIR)
