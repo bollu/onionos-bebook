@@ -6,7 +6,11 @@
 #define IDLE_SAVE_TIME_SEC 60
 
 #define FONT_DIR            "resources/fonts"
-#define DEFAULT_FONT_NAME   "resources/fonts/DejaVuSans.ttf"
+// Charis SIL: a text face designed for readability at low resolution, with real
+// italic and bold members rather than synthesised ones. Kerning lives only in its
+// GPOS table, which is why the engine shapes with HarfBuzz -- FreeType alone would
+// find none at all.
+#define DEFAULT_FONT_NAME   "resources/fonts/Charis-Regular.ttf"
 #define SYSTEM_FONT         "resources/fonts/DejaVuSansMono.ttf"
 
 #define MIN_FONT_SIZE      18

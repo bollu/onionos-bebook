@@ -5,6 +5,7 @@
 #include "util/str_utils.h"
 
 #include <algorithm>
+#include <cstring>
 #include <filesystem>
 #include <iostream>
 
@@ -27,10 +28,30 @@ void discover_fonts()
         return std::filesystem::exists(file_path) && (norm_ext == ".ttf" || norm_ext == ".ttc");
     };
 
+    // The italic and bold members of a family are not separately selectable fonts: the
+    // text engine picks them up automatically as siblings of the regular face. Listing
+    // them here would fill the font setting with entries that are really one family.
+    auto is_style_variant = [](const std::string &stem) {
+        static const char *const SUFFIXES[] = {
+            "-Italic", "-Bold", "-BoldItalic", "-BoldIt", "-It",
+            "-Oblique", "-Semibold", "-SemiBold", "-SemiBoldItalic",
+            "-Medium", "-MediumItalic", nullptr
+        };
+        for (const char *const *suffix = SUFFIXES; *suffix; ++suffix)
+        {
+            const size_t n = std::strlen(*suffix);
+            if (stem.size() > n && stem.compare(stem.size() - n, n, *suffix) == 0)
+            {
+                return true;
+            }
+        }
+        return false;
+    };
+
     for (const auto &entry: directory_listing(FONT_DIR))
     {
         std::filesystem::path path = std::filesystem::path(FONT_DIR) / entry.name;
-        if (!entry.is_dir && test_font(path))
+        if (!entry.is_dir && test_font(path) && !is_style_variant(path.stem().string()))
         {
             available_fonts.push_back(path.string());
         }
