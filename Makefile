@@ -9,7 +9,7 @@ WARNFLAGS := -pedantic-errors -Wall -Wextra
 CXXFLAGS := -std=c++17 -O2
 LDFLAGS  := -lstdc++ -lSDL -lSDL_ttf -lSDL_image -lzip -lxml2 -lstdc++fs
 
-# FreeType. Present in the miyoomini sysroot (2.10.4), so no bundling is needed;
+# FreeType. Present in the miyoomini sysroot (2.10.1), so no bundling is needed;
 # on desktop, ask pkg-config.
 ifeq ($(PLATFORM),miyoomini)
 FREETYPE_CFLAGS := -I$(SYSROOT)$(PREFIX)/include/freetype2
@@ -38,18 +38,20 @@ CXX      := $(CROSS_COMPILE)c++
 BUILD    := ./build
 OBJ_DIR  := $(BUILD)/objects
 APP_DIR  := $(BUILD)
-INCLUDE  := -Isrc -I${SYSROOT}${PREFIX}/include/libxml2 -I$(HB_DIR) $(FREETYPE_CFLAGS)
-
-ROTOZOOM_SRC := src/extern/rotozoom/SDL_rotozoom.c
-COMMON_SRC   := $(filter-out src/reader/main.cpp, $(wildcard src/filetypes/*.cpp src/filetypes/txt/*.cpp src/filetypes/epub/*.cpp src/reader/*.cpp src/reader/views/*.cpp src/reader/views/token_view/*.cpp src/sys/*.cpp src/text/*.cpp src/util/*.cpp src/doc_api/*.cpp src/extern/hash-library/*.cpp))
 
 # HarfBuzz is built from its own single-file amalgamation (third-party/harfbuzz/src/harfbuzz.cc,
 # which #includes every other .cc). One translation unit, ~9s, no meson/autotools and no
 # shared library to bundle. Backends we don't want (glib, icu, graphite, coretext, directwrite)
 # self-disable because their HAVE_* macros are undefined.
+# Defined before INCLUDE, which expands HB_DIR immediately.
 HB_DIR      := third-party/harfbuzz/src
 HB_OBJECT   := $(OBJ_DIR)/harfbuzz_amalgam.o
 HB_CXXFLAGS := -DHAVE_FREETYPE=1 -DHB_NO_MT -I$(HB_DIR) $(FREETYPE_CFLAGS)
+
+INCLUDE  := -Isrc -I${SYSROOT}${PREFIX}/include/libxml2 -I$(HB_DIR) $(FREETYPE_CFLAGS)
+
+ROTOZOOM_SRC := src/extern/rotozoom/SDL_rotozoom.c
+COMMON_SRC   := $(filter-out src/reader/main.cpp, $(wildcard src/filetypes/*.cpp src/filetypes/txt/*.cpp src/filetypes/epub/*.cpp src/reader/*.cpp src/reader/views/*.cpp src/reader/views/token_view/*.cpp src/sys/*.cpp src/text/*.cpp src/util/*.cpp src/doc_api/*.cpp src/extern/hash-library/*.cpp))
 READER_SRC   := $(COMMON_SRC) src/reader/main.cpp
 SANDBOX_SRC  := $(COMMON_SRC) $(wildcard src/sandbox/*.cpp)
 TEST_SRC     := $(COMMON_SRC) $(wildcard src/sys/tests/*.cpp src/reader/tests/*.cpp src/filetypes/epub/tests/*.cpp src/util/tests/*.cpp src/doc_api/tests/*.cpp)
