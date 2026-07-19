@@ -34,6 +34,10 @@ class LibraryIndex
 
     LibraryEntry &entry_for(const std::filesystem::path &path);
 
+    // Writes the cover in the shape MainUI expects beside the book, so that books
+    // launched as OnionOS "roms" show art in the game list and in Recents.
+    void write_box_art(const std::filesystem::path &path) const;
+
 public:
     LibraryIndex(StateStore &store, std::filesystem::path books_dir);
     LibraryIndex(const LibraryIndex &) = delete;

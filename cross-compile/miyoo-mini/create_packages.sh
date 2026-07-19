@@ -15,7 +15,11 @@ fi
 echo "Version v${VERSION}"
 
 make clean
-make -j
+# Bounded, not bare `make -j`. Unlimited parallelism runs one cc1plus per translation
+# unit at once, and the HarfBuzz amalgamation alone is a 1.4MB single unit; inside a
+# container with a couple of gigabytes that reliably ends in "Killed signal terminated
+# program cc1plus".
+make -j"$(nproc 2>/dev/null || echo 4)"
 
 stage_common() {
     local STAGE_ROOT=$1
@@ -60,6 +64,16 @@ create_onion_pkg() {
     cp -v resources/icon/icon.png $STAGE_APP/icon.png
     cp -v cross-compile/miyoo-mini/onion_bebook.cfg $STAGE_APP/bebook.cfg
     cat cross-compile/miyoo-mini/config.json | sed "s/VERSION/${VERSION}/" | tee $STAGE_APP/config.json
+
+    # Register books as an OnionOS "system". This is the whole Recents integration:
+    # MainUI maintains Roms/recentlist.json for anything it launches from a registered
+    # system, so individual books gain recents, favourites and box art without bebook
+    # writing to any of it. Onion's own "Ports Collection" is the precedent for a
+    # system that is not an emulator.
+    mkdir -p $STAGE_ROOT/Emu/EBOOK
+    cp -v cross-compile/miyoo-mini/emu/config.json $STAGE_ROOT/Emu/EBOOK/
+    cp -v cross-compile/miyoo-mini/emu/launch.sh   $STAGE_ROOT/Emu/EBOOK/
+    chmod a+x $STAGE_ROOT/Emu/EBOOK/launch.sh
 
     local FILENAME="bebook_onion_v${VERSION}.zip"
     (cd $STAGE_ROOT && zip -r $FILENAME .)

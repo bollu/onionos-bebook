@@ -11,21 +11,22 @@ Nothing here has been run on real hardware yet.
 
 ## Next up
 
-### WP6 — OnionOS `EBOOK` system (the last planned work package)
+### WP6 — OnionOS `EBOOK` system
 
-Needs no C++ changes: `main.cpp` already accepts a book path as `argv[1]` and
-`launch.sh` already forwards its arguments.
+Built and packaged; **not yet verified on hardware**.
 
-- [ ] Add `Emu/EBOOK/config.json` + `Emu/EBOOK/launch.sh` and an empty
-      `Roms/EBOOK/Imgs/` to `create_packages.sh`, alongside the existing App package.
-- [ ] `launch.sh` must `cd /mnt/SDCARD/App/BeBook` before exec'ing, because
-      `bebook.cfg` and `resources/fonts` resolve relative to the working directory.
-- [ ] Write box art to `Roms/EBOOK/Imgs/<rom basename>.png`, PNG, max 250×360,
-      capital-I `Imgs`. `cover_extract` already produces the image; the library
-      indexer should write this variant when the file is missing.
-- [ ] Verify on device: a `Books` system appears under Games; launching a book from
-      it opens at the right page; **the book then appears in OnionOS Recents with its
+- [x] `Emu/EBOOK/config.json` + `launch.sh` and an empty `Roms/EBOOK/Imgs/` are
+      emitted by `create_packages.sh` alongside the App package.
+- [x] `launch.sh` `cd`s to `/mnt/SDCARD/App/BeBook` before exec'ing, since `bebook.cfg`
+      and `resources/fonts` resolve relative to the working directory.
+- [x] Box art written to `Roms/EBOOK/Imgs/<basename>.png` during indexing, only when
+      absent so a scraped or hand-made cover survives. Verified across 8 books, all
+      within MainUI's 250x360 limit.
+- [ ] **Verify on device**: a `Books` system appears under Games; launching a book
+      opens it at the right page; **the book then appears in OnionOS Recents with its
       cover**; relaunching from Recents resumes the reading position.
+- [ ] Confirm the bundled `libfreetype.so.6` is the one that loads, rather than the
+      firmware's, given `LD_LIBRARY_PATH=./lib` is set before it.
 
 ### Deeper Onion integration
 

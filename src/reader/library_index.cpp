@@ -20,6 +20,10 @@ constexpr const char *COVERS_DIR_NAME = "covers";
 constexpr const char *INDEX_FORMAT_VERSION = "bebook-library-1";
 
 // Thumbnails are sized for the home screen's cover grid, not for full-screen display.
+// MainUI's box art limit, per Onion's scraping documentation.
+constexpr int BOX_ART_MAX_W = 250;
+constexpr int BOX_ART_MAX_H = 360;
+
 constexpr int COVER_MAX_W = 200;
 constexpr int COVER_MAX_H = 300;
 
@@ -310,7 +314,40 @@ void LibraryIndex::index_one(const std::filesystem::path &path)
         entry.has_cover = write_surface_png(cover.get(), cover_path(entry).string());
     }
 
+    write_box_art(path);
+
     dirty = true;
+}
+
+void LibraryIndex::write_box_art(const std::filesystem::path &path) const
+{
+    // MainUI draws its own game lists -- including Recents -- from
+    // <rom dir>/Imgs/<rom basename>.png, so a book only gets a cover there if something
+    // puts one on disk. bebook has just decoded that cover anyway, so it writes the
+    // MainUI-shaped copy too and the two stay in step.
+    //
+    // Written only when absent: the file is the user's to replace, and a scraped or
+    // hand-made cover should survive re-indexing.
+    const std::filesystem::path imgs_dir = path.parent_path() / "Imgs";
+    const std::filesystem::path art = imgs_dir / (path.stem().string() + ".png");
+
+    std::error_code ec;
+    if (std::filesystem::exists(art, ec))
+    {
+        return;
+    }
+
+    // Absent the directory, this book is not in a library MainUI scans, so there is
+    // nothing to integrate with and creating one would be litter.
+    if (!std::filesystem::is_directory(imgs_dir, ec))
+    {
+        return;
+    }
+
+    if (auto cover = extract_cover(path, BOX_ART_MAX_W, BOX_ART_MAX_H))
+    {
+        write_surface_png(cover.get(), art.string());
+    }
 }
 
 void LibraryIndex::note_opened(const std::filesystem::path &path, int progress_percent)

@@ -1,0 +1,97 @@
+name: CI
+
+on:
+  push:
+    branches: ["master"]
+  pull_request:
+    branches: ["master"]
+  workflow_dispatch:
+
+jobs:
+  # Builds and runs the test suite on the host. This is the fast feedback loop and the
+  # only job that executes anything: the device binary is ARM, so CI can compile it but
+  # never run it.
+  host:
+    name: Build and test (linux)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # HarfBuzz is a submodule and is compiled from its amalgamation, so a
+          # non-recursive checkout fails the build outright.
+          submodules: recursive
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          # SDL_ttf and SDL_image are deliberately absent: bebook replaced both with
+          # FreeType/HarfBuzz and a vendored stb_image. SDL 1.2 itself was removed from
+          # recent Ubuntu in favour of the compat shim, so accept either.
+          sudo apt-get install -y --no-install-recommends \
+            build-essential make pkg-config \
+            libxml2-dev libzip-dev libfreetype-dev libgtest-dev
+          sudo apt-get install -y libsdl1.2-compat-dev || sudo apt-get install -y libsdl1.2-dev
+
+      - name: Build gtest if only sources are packaged
+        run: |
+          # Older Ubuntu ships libgtest-dev as sources that have to be compiled.
+          if ! ls /usr/lib/*/libgtest.a >/dev/null 2>&1; then
+            sudo apt-get install -y cmake
+            cmake -S /usr/src/googletest -B /tmp/gtest-build
+            sudo cmake --build /tmp/gtest-build --target install
+          fi
+
+      - name: Build
+        run: make -j"$(nproc)"
+
+      - name: Test
+        run: make test
+
+      - name: Render a type specimen
+        # Proves the text engine end to end -- font loading, shaping, rasterization and
+        # compositing -- which the unit tests deliberately do not cover because they
+        # avoid depending on a font file.
+        run: |
+          make specimen
+          mkdir -p artifacts
+          SDL_VIDEODRIVER=dummy ./build/specimen artifacts
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: type-specimens
+          path: artifacts/*.png
+
+  # Cross-compiles for the Miyoo Mini in the same container image used locally, and
+  # produces the installable packages. Nothing here can be executed by CI; the value is
+  # in catching what the host build cannot.
+  #
+  # That is not hypothetical: the host toolchain is clang/libc++ and the device toolchain
+  # is GCC 8.3/libstdc++, and a missing <cstring> include for std::strlen compiled
+  # cleanly on the former while failing on the latter.
+  device:
+    name: Cross-compile (miyoomini)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Build toolchain image
+        # GitHub runners are amd64, so this selects the x86_64 toolchain release and
+        # needs no emulation.
+        run: docker build -t miyoomini-toolchain -f cross-compile/miyoo-mini/Dockerfile cross-compile/miyoo-mini
+
+      - name: Cross-compile and package
+        run: |
+          docker run --rm -v "$PWD":/work -w /work miyoomini-toolchain \
+            sh -c './cross-compile/miyoo-mini/create_packages.sh ci-${{ github.run_number }}'
+
+      - name: Check the binary really is ARM
+        run: |
+          docker run --rm -v "$PWD":/work -w /work miyoomini-toolchain \
+            sh -c 'arm-linux-gnueabihf-readelf -h build/bebook | grep -q "Machine:.*ARM"'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: device-packages
+          path: build/*.zip
