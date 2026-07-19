@@ -6,7 +6,9 @@
 #include "./system_styling.h"
 #include "./color_theme_def.h"
 #include "./view_stack.h"
+#include "./library_index.h"
 #include "./views/file_selector.h"
+#include "./views/library_view.h"
 #include "./views/reader_bootstrap_view.h"
 #include "./views/settings_view.h"
 #include "./views/token_view/token_view_styling.h"
@@ -37,10 +39,11 @@ void initialize_views(
     SystemStyling &sys_styling,
     TokenViewStyling &token_view_styling,
     TaskQueue &task_queue,
+    LibraryIndex &library,
     std::optional<std::filesystem::path> requested_book_path
 )
 {
-    auto load_book = [&view_stack, &state_store, &sys_styling, &token_view_styling, &task_queue](std::filesystem::path path) {
+    auto load_book = [&view_stack, &state_store, &sys_styling, &token_view_styling, &task_queue, &library](std::filesystem::path path) {
         if (!std::filesystem::exists(path))
         {
             std::cerr << path << " does not exist" << std::endl;
@@ -51,6 +54,8 @@ void initialize_views(
             std::cerr << path << " filetype is not supported" << std::endl;
             return;
         }
+
+        library.note_opened(path, 0);
 
         view_stack.push(
             std::make_shared<ReaderBootstrapView>(
@@ -70,21 +75,35 @@ void initialize_views(
     }
     else
     {
-        auto browse_path = state_store.get_current_browse_path().value_or(DEFAULT_BROWSE_PATH);
-        std::shared_ptr<FileSelector> fs = std::make_shared<FileSelector>(
-            browse_path,
-            sys_styling
+        // The file browser is kept, but behind the library: it remains the only way to
+        // reach a book outside the library directory.
+        auto push_file_browser = [&view_stack, &state_store, &sys_styling, load_book]() {
+            auto browse_path = state_store.get_current_browse_path().value_or(DEFAULT_BROWSE_PATH);
+            std::shared_ptr<FileSelector> fs = std::make_shared<FileSelector>(
+                browse_path,
+                sys_styling
+            );
+
+            fs->set_on_file_selected(load_book);
+            fs->set_on_file_focus([&state_store](std::string path) {
+                state_store.set_current_browse_path(path);
+            });
+            fs->set_on_view_focus([&state_store]() {
+                state_store.remove_current_book_path();
+            });
+
+            view_stack.push(fs);
+        };
+
+        std::shared_ptr<LibraryView> library_view = std::make_shared<LibraryView>(
+            library,
+            sys_styling,
+            [&task_queue](task_func task){ task_queue.submit(task); }
         );
+        library_view->set_on_book_selected(load_book);
+        library_view->set_on_browse_requested(push_file_browser);
 
-        fs->set_on_file_selected(load_book);
-        fs->set_on_file_focus([&state_store](std::string path) {
-            state_store.set_current_browse_path(path);
-        });
-        fs->set_on_view_focus([&state_store]() {
-            state_store.remove_current_book_path();
-        });
-
-        view_stack.push(fs);
+        view_stack.push(library_view);
 
         if (state_store.get_current_book_path())
         {
@@ -160,6 +179,9 @@ void signal_handler(int)
 }
 
 const char *CONFIG_KEY_STORE_PATH = "store_path";
+// Where the library lives. Separate from the browse path so the two can differ:
+// on device the library is Roms/EBOOK, but the file browser can still go anywhere.
+const char *CONFIG_KEY_BOOKS_PATH = "books_path";
 
 std::unordered_map<std::string, std::string> load_config_with_defaults()
 {
@@ -250,12 +272,18 @@ int main(int argc, char **argv)
     std::optional<std::filesystem::path> requested_book_path = (
         argc == 2 ? std::optional<std::filesystem::path>(argv[1]) : std::nullopt
     );
+    auto books_path = config.count(CONFIG_KEY_BOOKS_PATH)
+        ? std::filesystem::path(config[CONFIG_KEY_BOOKS_PATH])
+        : std::filesystem::path(DEFAULT_BROWSE_PATH);
+    LibraryIndex library(state_store, books_path);
+
     initialize_views(
         view_stack,
         state_store,
         sys_styling,
         token_view_styling,
         task_queue,
+        library,
         requested_book_path
     );
     quit = view_stack.is_done();
@@ -415,6 +443,7 @@ int main(int argc, char **argv)
     }
 
     view_stack.shutdown();
+    library.flush();
     state_store.flush();
 
     SDL_FreeSurface(screen);
