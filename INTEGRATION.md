@@ -308,3 +308,146 @@ Raw SDL key events, mapped through `src/sys/keymap.h` (`SW_BTN_*`), with a
 `Throttled` helper for key repeat. Onion's `utils/keystate.h` does the same job
 differently; if bebook adopts Onion's chrome it would be reasonable to adopt its input
 handling too.
+
+---
+
+# Deeper integration: what moving into the tree would buy
+
+Ordered by value per unit of work. The build integration above is a precondition for
+none of it — these are independent — but doing them from inside the tree is much easier,
+because `src/common/` is then a relative include away rather than a vendored copy.
+
+## 0. What already works, for free
+
+Worth knowing before writing any code, because two of these look like work and are not.
+
+**Reading time is already tracked.** Onion's `runtime.sh` decides whether to record play
+activity with `check_is_game()`, which matches any command containing `/../../Roms/`.
+MainUI launches an EBOOK entry as
+`"/mnt/SDCARD/Emu/EBOOK/launch.sh" "/mnt/SDCARD/Emu/EBOOK/../../Roms/EBOOK/book.epub"`,
+so books already land in the play-activity SQLite database. The Activity Tracker app
+will show time per book with no changes at all. Whether "play time" is the right label
+for reading is a UI question, not an engineering one.
+
+**Favourites, GameSwitcher and the game-list options menu** likewise come from being a
+registered system, not from anything bebook does.
+
+## 1. Theme support
+
+The largest single gap, and the one a user notices immediately: bebook's chrome does not
+follow the installed theme, so an Onion release containing it ships one app that looks
+unlike the others.
+
+Onion's renderer is `src/common/theme/`: `theme_background()`, `theme_renderHeader()`,
+`theme_renderFooter()`, `theme_renderDialog()`, plus `components/list.h` paired with
+`theme/render/list.h` for scrolling menus.
+
+**Do this for the chrome only — the library view, settings and popups — and leave the
+reading page alone.** The reading page is the entire point of the project, and Onion's
+renderer draws text through SDL_ttf, which is precisely what bebook replaced. Rendering
+a page through it would undo the work.
+
+The seam is already in the right place: bebook's views draw into an `SDL_Surface` they
+are handed, so they can compose over `theme_background()` instead of over a
+`SDL_FillRect`. `SystemStyling::get_loaded_color_theme()` becomes a shim over Onion's
+`theme.list.color` and friends rather than bebook's own `color_theme_def.cpp`.
+
+Real work, mostly in `library_view.cpp` and `settings_view.cpp`. Also drags in
+`INCLUDE_CJSON=1`, since `settings_load()` parses JSON.
+
+## 2. Translations
+
+bebook's user-facing strings are hardcoded English literals: `"Recently read"`,
+`"Library"`, `"No books found"`, `"indexing…"`. Onion has `lang_get(LANG_X,
+LANG_FALLBACK_X)` with translation files under `/mnt/SDCARD/miyoo/app/lang`.
+
+Cheap and mechanical, but it needs new `LANG_*` keys added upstream, so it is worth doing
+in the same pass as the theme work rather than twice.
+
+## 3. Respect the system settings
+
+`src/common/system/settings.h` already carries values bebook currently ignores:
+
+| Setting | What bebook should do |
+| --- | --- |
+| `fontsize` | Seed the reading font size, instead of only its own stored value |
+| `language` | Select the hyphenation pattern set — bebook is en-US only today |
+| `sleep_timer` | Currently only `IDLE_SAVE_TIME_SEC` flushes state; the device sleeps without bebook knowing |
+| `brightness`, `volume` | See OSD below |
+| `startup_auto_resume` | bebook already resumes the last book unconditionally; this should gate it |
+
+`language` is the interesting one: it turns bebook's `HyphenateFn` seam from a nicety
+into a feature, since a French or German book is currently hyphenated by English rules.
+
+## 4. On-screen display for volume and brightness
+
+Onion draws a bar overlay when the user holds MENU and presses volume
+(`system/osd.h`: `osd_showVolumeBar()`, `osd_showBrightnessBar()`). bebook renders none
+of it, so adjusting brightness mid-chapter — plausibly the most common adjustment while
+reading — gives no feedback at all.
+
+Small, self-contained, and disproportionately noticeable.
+
+## 5. Page previews in GameSwitcher
+
+Onion's GameSwitcher shows a screenshot of each recent game, read from
+`Saves/CurrentProfile/romScreens/<FNV1a of rom path>.png` (`gs_model.h`, and the hash in
+`state.h`). Nothing writes one for bebook, so a book appears as a blank tile.
+
+bebook can already do this: `write_surface_png()` exists and `BEBOOK_SCREENSHOT` proves
+the capture path works. Writing the current page on exit means GameSwitcher previews a
+book by *the page you were reading*, which is a better affordance than a cover — it is
+the one thing a cover cannot tell you.
+
+Perhaps twenty lines. The highest ratio of delight to effort on this list.
+
+## 6. Shared runtime libraries
+
+The package currently bundles `libfreetype`, `libzip`, `libxml2`, `libz`, `liblzma`
+(~2.2MB) because it must stand alone. Inside the tree it could link against
+`/mnt/SDCARD/.tmp_update/lib` like other Onion apps, provided the FreeType there is
+recent enough — check before assuming, since bebook needs 2.10 or newer for
+`FT_LOAD_TARGET_LIGHT` to behave as expected.
+
+Also lets the Charis SIL faces (~3.4MB) live in a shared font directory, as long as the
+`-Italic` / `-Bold` filename convention is preserved, since that is how bebook discovers
+style faces.
+
+## 7. The direction nobody expects: Onion adopting bebook's text engine
+
+Everything above is bebook becoming more like Onion. The larger opportunity is the
+reverse.
+
+Every Onion app renders text with SDL_ttf, which:
+
+- rounds every glyph advance up to a whole pixel, so spacing is uneven;
+- reads kerning only from the legacy `kern` table, which modern OFL fonts do not ship —
+  measured on Charis SIL, SDL_ttf finds **zero** kerning where HarfBuzz finds the font's
+  actual values;
+- blends antialiasing in sRGB rather than linear light, which is why light-on-dark text
+  looks heavier than it should — and Onion's default themes are dark.
+
+`src/text/` is self-contained, has no dependency on anything in bebook, and exposes an
+SDL_ttf-shaped facade (`text::draw_text`, `text::text_size`) written precisely so call
+sites migrate mechanically. Lifting it to `src/common/text/` would improve every list,
+header and dialog in the system.
+
+That is a much bigger conversation than shipping a reader, and it should be had with the
+Onion maintainers rather than decided here. But it is the reason moving into the tree is
+worth more than keeping bebook as a submodule: shared code can flow both ways, and right
+now the interesting flow is outward.
+
+## Suggested order
+
+1. Page previews for GameSwitcher (§5) — tiny, immediately visible.
+2. OSD (§4) — small, fixes a real annoyance.
+3. Settings (§3) — mostly plumbing, and unlocks per-language hyphenation.
+4. Theme and translations together (§1, §2) — the bulk of the work; do them in one pass
+   because both touch every view.
+5. Shared libraries (§6) — only once the above has settled, since it changes packaging.
+6. Text engine (§7) — a separate conversation entirely.
+
+**What to skip.** Do not port the reading page onto Onion's renderer, and do not replace
+bebook's view stack with `components/list.h`. The first would undo the project; the
+second buys consistency in a place users do not look, at the cost of rewriting working
+code.
