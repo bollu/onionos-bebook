@@ -92,7 +92,7 @@ SANDBOX_SRC  := $(COMMON_SRC) $(filter-out src/sandbox/text_specimen.cpp, $(wild
 # deliberately: typography can then be iterated on without a working epub/zip/xml stack.
 SPECIMEN_SRC     := src/sandbox/text_specimen.cpp $(wildcard src/text/*.cpp)
 SPECIMEN_OBJECTS := $(SPECIMEN_SRC:%.cpp=$(OBJ_DIR)/%.o) $(HB_OBJECT)
-TEST_SRC     := $(COMMON_SRC) $(wildcard src/sys/tests/*.cpp src/reader/tests/*.cpp src/filetypes/epub/tests/*.cpp src/util/tests/*.cpp src/doc_api/tests/*.cpp)
+TEST_SRC     := $(COMMON_SRC) $(wildcard src/sys/tests/*.cpp src/reader/tests/*.cpp src/filetypes/epub/tests/*.cpp src/util/tests/*.cpp src/doc_api/tests/*.cpp src/text/tests/*.cpp)
 
 APP_READER_TARGET := bebook
 APP_SANDBOX_TARGET := sandbox
