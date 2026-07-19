@@ -1,3 +1,6 @@
 [submodule "cross-compile/miyoo-mini/union-miyoomini-toolchain"]
 	path = cross-compile/miyoo-mini/union-miyoomini-toolchain
 	url = https://github.com/shauninman/union-miyoomini-toolchain
+[submodule "third-party/harfbuzz"]
+	path = third-party/harfbuzz
+	url = https://github.com/harfbuzz/harfbuzz.git

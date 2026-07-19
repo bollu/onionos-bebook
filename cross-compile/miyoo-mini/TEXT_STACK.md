@@ -17,28 +17,52 @@ usr/lib/pkgconfig/freetype2.pc
 (vertical-only hinting, the correct pairing with fractional pen positioning),
 the autofit/CFF stem-darkening controls, and 26.6 fixed-point metrics.
 
-## HarfBuzz — absent, must be built
+## HarfBuzz — absent from the sysroot, but built from source in-tree
 
-There is no HarfBuzz anywhere in the sysroot. (`plugin/include/graphite.h` is a
-GCC compiler-internals header and unrelated.) There is also no meson/ninja/pkg-config
-in the sysroot, so HarfBuzz has to be built with the container's own Debian tooling
-against the cross toolchain.
+There is no HarfBuzz anywhere in the sysroot. (`plugin/include/graphite.h` is a GCC
+compiler-internals header and unrelated.) There is also no meson/ninja/pkg-config in
+the sysroot, which initially looked like it would force an awkward cross-build step.
 
-## Decision: static-link both
+It doesn't. HarfBuzz ships an official **single-file amalgamation**,
+`src/harfbuzz.cc`, which `#include`s every other `.cc` in the project. Compiling that
+one translation unit is the entire build:
 
-Since `libfreetype.a` is present and HarfBuzz has to be built anyway, link **both
-statically** into `bebook` rather than bundling `.so`s in `App/BeBook/lib/`.
+```
+c++ -std=c++17 -O2 -DHAVE_FREETYPE=1 -DHB_NO_MT -Ithird-party/harfbuzz/src \
+    $(FREETYPE_CFLAGS) -c third-party/harfbuzz/src/harfbuzz.cc
+```
 
-Rationale: the app currently relies on the *firmware's* SDL/SDL_ttf, which drag in
-the firmware's own `libfreetype.so.6`. Bundling a second FreeType and relying on
-`LD_LIBRARY_PATH` ordering to win is the exact soname-clash failure this plan
-flagged as the main risk. Static linking removes the ambiguity entirely, and costs
-roughly 800KB (FreeType) + ~1.5MB (HarfBuzz) of binary size — irrelevant against
-the 64MB image cache the app already budgets.
+~9 seconds, 1.4MB object. No meson, no autotools, no configure, no container step, and
+no shared library to bundle or `LD_LIBRARY_PATH` ordering to get right. The backends we
+don't want (glib, ICU, graphite2, CoreText, DirectWrite, GDI) self-disable because their
+`HAVE_*` macros are undefined.
 
-HarfBuzz should be configured minimally — no glib, no ICU, no cairo, no graphite,
-FreeType enabled — which keeps it dependency-free apart from libstdc++ (already
-linked).
+HarfBuzz is vendored as a submodule pinned to **8.5.0** at `third-party/harfbuzz`, which
+requires only C++11 and so is comfortably within the toolchain's GCC 8.3. It is MIT
+("Old MIT") licensed, which is GPL-3.0 compatible.
+
+FreeType is linked normally against the sysroot's `libfreetype.so.6` — the firmware
+already ships a FreeType for its own SDL_ttf, and we are linking the same soname the
+toolchain was built against.
+
+## Why HarfBuzz earns its place
+
+FreeType's `FT_Get_Kerning` reads only the legacy `kern` table. Measured by shaping
+`"AVATAR Ta Wo, Yo."` at 26px and summing advances both ways:
+
+```
+                     FreeType         HarfBuzz    difference
+DejaVu (kern+GPOS)   252px (-17 kern)   227px       -25px
+NewYork (GPOS only)  217px (  0 kern)   181px       -36px
+SFNS    (GPOS only)  222px (  0 kern)   193px       -29px
+```
+
+Two things follow. DejaVu ships both tables, yet FreeType still finds only 17px of the
+25px of kerning the font actually specifies. And for GPOS-only fonts — which is
+essentially every modern OFL text face, including the Literata/Charis SIL candidates for
+the body font — FreeType finds **exactly zero**, losing ~17% of the line width in
+spacing corrections. Switching to a better body font without a shaper would have
+produced measurably worse typography than the status quo.
 
 ## Note on why HarfBuzz is worth the build
 
