@@ -136,9 +136,14 @@ $(APP_DIR)/$(APP_SANDBOX_TARGET): $(SANDBOX_OBJECTS)
 	@mkdir -p $(@D)
 	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS)
 
+# libSDLmain (macOS/Windows only) exists to rename the app's main() to SDL_main. gtest
+# supplies its own main and never sees SDL's header macro, so linking it leaves SDL_main
+# undefined. The tests do not open a window, so drop it.
+TEST_LDFLAGS := $(filter-out -lSDLmain,$(LDFLAGS))
+
 $(APP_DIR)/$(APP_TEST_TARGET): $(TEST_OBJECTS)
 	@mkdir -p $(@D)
-	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(LDFLAGS) -lgtest -lgtest_main
+	$(CXX) $(CPPFLAGS) $(CXXFLAGS) -o $@ $^ $(TEST_LDFLAGS) -lgtest -lgtest_main
 
 specimen: build $(APP_DIR)/specimen
 

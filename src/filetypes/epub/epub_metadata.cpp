@@ -107,6 +107,124 @@ std::unordered_map<std::string, ManifestItem> parse_package_manifest(const std::
     return manifest;
 }
 
+// Concatenated text of an element's immediate text children, whitespace-stripped.
+// dc:title and dc:creator are declared as plain text, but some producers wrap parts of
+// the value in inline markup.
+std::string element_text(xmlNodePtr node)
+{
+    std::vector<const char *> substrings;
+    for (xmlNodePtr child = elem_first_child(node); child; child = child->next)
+    {
+        if (child->type == XML_TEXT_NODE && child->content)
+        {
+            substrings.push_back((const char *)child->content);
+        }
+    }
+    return strip_whitespace(join_strings(substrings));
+}
+
+// libxml2 reports the local name for namespace-qualified elements ("title" for
+// <dc:title>), but leaves the raw qualified name in place when the producer forgot to
+// declare the prefix. Accept both spellings.
+xmlNodePtr find_dc_element(xmlNodePtr first_child, const char *local_name)
+{
+    xmlNodePtr node = elem_first_by_name(first_child, BAD_CAST local_name);
+    if (node)
+    {
+        return node;
+    }
+    return elem_first_by_name(first_child, BAD_CAST ("dc:" + std::string(local_name)).c_str());
+}
+
+// Continues a find_dc_element scan. The two spellings never coexist in one document, so
+// following whichever name the current node carries keeps the scan consistent.
+xmlNodePtr next_dc_element(xmlNodePtr node)
+{
+    return elem_next_by_name(node, node->name);
+}
+
+std::string parse_creator(xmlNodePtr metadata_child)
+{
+    std::string first_creator;
+
+    xmlNodePtr node = find_dc_element(metadata_child, "creator");
+    while (node)
+    {
+        std::string name = element_text(node);
+        if (!name.empty())
+        {
+            const char *role = (const char *)xmlGetProp(node, BAD_CAST "role");
+            if (role && std::string(role) == "aut")
+            {
+                return name;
+            }
+            if (first_creator.empty())
+            {
+                first_creator = name;
+            }
+        }
+        node = next_dc_element(node);
+    }
+
+    return first_creator;
+}
+
+// The manifest id of the cover image, from the legacy <meta name="cover" content="ID"/>
+// convention. Epub 3 books instead flag the manifest item itself, handled by the caller.
+std::string parse_meta_cover_id(xmlNodePtr metadata_child)
+{
+    xmlNodePtr node = elem_first_by_name(metadata_child, BAD_CAST "meta");
+    while (node)
+    {
+        const char *name = (const char *)xmlGetProp(node, BAD_CAST "name");
+        const char *content = (const char *)xmlGetProp(node, BAD_CAST "content");
+        if (name && content && std::string(name) == "cover")
+        {
+            return content;
+        }
+        node = elem_next_by_name(node, BAD_CAST "meta");
+    }
+    return {};
+}
+
+EpubMetadata parse_package_metadata(
+    xmlNodePtr node,
+    const std::unordered_map<std::string, ManifestItem> &manifest
+)
+{
+    EpubMetadata metadata;
+
+    node = elem_first_child(elem_first_by_name(node, BAD_CAST "package"));
+    node = elem_first_child(elem_first_by_name(node, BAD_CAST "metadata"));
+
+    if (node)
+    {
+        metadata.title = element_text(find_dc_element(node, "title"));
+        metadata.author = parse_creator(node);
+
+        auto cover_id = parse_meta_cover_id(node);
+        auto item = manifest.find(cover_id);
+        if (item != manifest.end())
+        {
+            metadata.cover_href = item->second.href_absolute;
+        }
+    }
+
+    if (metadata.cover_href.empty())
+    {
+        for (const auto &[id, item]: manifest)
+        {
+            if (has_token(item.properties, "cover-image"))
+            {
+                metadata.cover_href = item.href_absolute;
+                break;
+            }
+        }
+    }
+
+    return metadata;
+}
+
 std::vector<std::string> parse_package_spine(xmlNodePtr node)
 {
     std::vector<std::string> spine_ids;
@@ -145,6 +263,7 @@ bool epub_parse_package_contents(const std::string &rootfile_path, const char *p
 
     out_package.id_to_manifest_item = parse_package::parse_package_manifest(base_path, node);
     out_package.spine_ids = parse_package::parse_package_spine(node);
+    out_package.metadata = parse_package::parse_package_metadata(node, out_package.id_to_manifest_item);
 
     // get toc id from spine
     {

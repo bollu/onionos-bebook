@@ -4,6 +4,7 @@
 #include "./epub_metadata.h"
 #include "./epub_toc_index.h"
 #include "./epub_token_iter.h"
+#include "util/str_utils.h"
 #include "util/string_serialization.h"
 #include "util/zip_utils.h"
 
@@ -47,6 +48,7 @@ struct EpubReaderState
     zip_t *zip = nullptr;
 
     std::string package_md5;
+    PackageContents package;
 
     std::unique_ptr<EpubDocIndex> doc_index;
     std::unique_ptr<EpubTocIndex> toc_index;
@@ -62,7 +64,7 @@ EPubReader::EPubReader(std::filesystem::path path)
 
 EPubReader::~EPubReader()
 {
-    if (!state->zip)
+    if (state->zip)
     {
         zip_close(state->zip);
     }
@@ -107,7 +109,7 @@ bool EPubReader::open(DocReaderCache &cache)
     }
 
     // read package document
-    PackageContents package;
+    PackageContents &package = state->package;
     {
         auto package_xml = read_zip_file_str(state->zip, rootfile_path);
         if (package_xml.empty())
@@ -151,7 +153,7 @@ bool EPubReader::open(DocReaderCache &cache)
             package.id_to_manifest_item.begin(),
             package.id_to_manifest_item.end(),
             [](const auto &item) {
-                return item.second.media_type == APPLICATION_XHTML_XML && item.second.properties == "nav";
+                return item.second.media_type == APPLICATION_XHTML_XML && has_token(item.second.properties, "nav");
             }
         );
         if (nav_item != package.id_to_manifest_item.end())
@@ -217,6 +219,11 @@ std::string EPubReader::get_id() const
     return state->package_md5;
 }
 
+const EpubMetadata &EPubReader::get_metadata() const
+{
+    return state->package.metadata;
+}
+
 const std::vector<TocItem> &EPubReader::get_table_of_contents() const
 {
     return state->user_toc;
@@ -256,5 +263,5 @@ std::shared_ptr<TokenIter> EPubReader::get_iter(DocAddr address) const
 
 std::vector<char> EPubReader::load_resource(const std::filesystem::path &path) const
 {
-    return read_zip_file_str(state->zip, path);
+    return read_zip_file(state->zip, path);
 }

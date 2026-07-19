@@ -32,12 +32,22 @@ struct NavPoint
     bool operator==(const NavPoint &other) const;
 };
 
+// Bibliographic information from the OPF <metadata> element. Any field may be empty:
+// epubs in the wild routinely omit the author, and only a minority declare a cover.
+struct EpubMetadata
+{
+    std::string title;
+    std::string author;
+    std::string cover_href; // doc path in epub, empty if the book declares no cover
+};
+
 // Contents of rootfile
 struct PackageContents
 {
     std::unordered_map<std::string, ManifestItem> id_to_manifest_item;
     std::vector<std::string> spine_ids;
     std::string toc_id;
+    EpubMetadata metadata;
 };
 
 std::string epub_parse_rootfile_path(const char *container_xml);

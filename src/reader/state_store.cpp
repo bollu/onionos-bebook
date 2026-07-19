@@ -93,7 +93,8 @@ std::filesystem::path reader_cache_store_path_for_book(const std::filesystem::pa
 } // namespace
 
 StateStore::StateStore(std::filesystem::path base_dir)
-    : activity_store_path(base_dir / "activity"),
+    : base_dir(base_dir),
+      activity_store_path(base_dir / "activity"),
       book_data_root_path(base_dir / "books"),
       settings_store_path(base_dir / "settings"),
       settings(load_key_value(settings_store_path))
@@ -108,6 +109,11 @@ StateStore::StateStore(std::filesystem::path base_dir)
 
 StateStore::~StateStore()
 {
+}
+
+const std::filesystem::path &StateStore::get_base_dir() const
+{
+    return base_dir;
 }
 
 const std::optional<std::filesystem::path> &StateStore::get_current_browse_path() const

@@ -24,4 +24,9 @@ std::string convert_tabs_to_space(const std::string &str, int tab_width);
 
 std::string join_strings(const std::vector<const char *> &strings);
 
+// True if `token` appears as a whole entry in a whitespace-separated token list, the
+// shape of the epub OPF `properties` attribute. Substring matching is wrong here:
+// "cover-image" must not match "not-cover-image", and "nav" must match "nav scripted".
+bool has_token(const std::string &token_list, const std::string &token);
+
 #endif

@@ -3,6 +3,7 @@
 
 #include "doc_api/doc_reader.h"
 #include "./epub_doc_addr.h"
+#include "./epub_metadata.h"
 
 struct EpubReaderState;
 
@@ -22,6 +23,10 @@ public:
     bool is_open() const override;
 
     std::string get_id() const override;
+
+    // Valid only once open() has succeeded. Deliberately not on DocReader: it is epub
+    // specific, and plain text files have nothing to report.
+    const EpubMetadata &get_metadata() const;
 
     const std::vector<TocItem> &get_table_of_contents() const override;
     TocPosition get_toc_position(const DocAddr &address) const override;

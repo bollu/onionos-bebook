@@ -59,3 +59,16 @@ TEST(STR_UTILS, join_strings)
     EXPECT_EQ(join_strings({"a", "b"}), "ab");
     EXPECT_EQ(join_strings({"a", "", "b", ""}), "ab");
 }
+
+TEST(STR_UTILS, has_token)
+{
+    EXPECT_TRUE(has_token("nav", "nav"));
+    EXPECT_TRUE(has_token("nav scripted", "nav"));
+    EXPECT_TRUE(has_token("scripted nav", "nav"));
+    EXPECT_TRUE(has_token("  svg   cover-image  ", "cover-image"));
+
+    EXPECT_FALSE(has_token("not-cover-image", "cover-image"));
+    EXPECT_FALSE(has_token("navigation", "nav"));
+    EXPECT_FALSE(has_token("", "nav"));
+    EXPECT_FALSE(has_token("nav", ""));
+}

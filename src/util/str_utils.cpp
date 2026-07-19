@@ -142,3 +142,35 @@ std::string join_strings(const std::vector<const char *> &strings)
     }
     return result;
 }
+
+bool has_token(const std::string &token_list, const std::string &token)
+{
+    if (token.empty())
+    {
+        return false;
+    }
+
+    size_t pos = 0;
+    while (pos < token_list.size())
+    {
+        while (pos < token_list.size() && is_whitespace(token_list[pos]))
+        {
+            ++pos;
+        }
+
+        size_t end = pos;
+        while (end < token_list.size() && !is_whitespace(token_list[end]))
+        {
+            ++end;
+        }
+
+        if (end > pos && token_list.compare(pos, end - pos, token) == 0)
+        {
+            return true;
+        }
+
+        pos = end;
+    }
+
+    return false;
+}

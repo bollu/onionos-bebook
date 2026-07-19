@@ -14,6 +14,9 @@ class StateStore {
     mutable bool activity_dirty = false;
     mutable bool settings_dirty = false;
 
+    // root of all persisted state
+    std::filesystem::path base_dir;
+
     // activity
     std::filesystem::path activity_store_path;
     mutable std::unordered_map<std::string, DocAddr> book_addresses; // using string key instead of path due to compile error on gcc 8.3.0
@@ -34,6 +37,10 @@ class StateStore {
 public:
     StateStore(std::filesystem::path base_dir);
     virtual ~StateStore();
+
+    // Directory holding every persisted file, for subsystems (e.g. the library index)
+    // that keep their own store alongside.
+    const std::filesystem::path &get_base_dir() const;
 
     // activity
     const std::optional<std::filesystem::path> &get_current_browse_path() const;
