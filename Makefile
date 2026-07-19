@@ -34,7 +34,7 @@ READER_SRC   := $(COMMON_SRC) src/reader/main.cpp
 SANDBOX_SRC  := $(COMMON_SRC) $(wildcard src/sandbox/*.cpp)
 TEST_SRC     := $(COMMON_SRC) $(wildcard src/sys/tests/*.cpp src/reader/tests/*.cpp src/filetypes/epub/tests/*.cpp src/util/tests/*.cpp src/doc_api/tests/*.cpp)
 
-APP_READER_TARGET := reader
+APP_READER_TARGET := bebook
 APP_SANDBOX_TARGET := sandbox
 APP_TEST_TARGET := test
 

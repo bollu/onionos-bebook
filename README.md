@@ -1,18 +1,23 @@
-## [Pixel Reader](https://github.com/ealang/pixel-reader)
+## bebook
 
-An ebook reader app for the Miyoo Mini. Supports epub and txt formats.
+A typographically serious ebook reader for the Miyoo Mini. Supports epub and txt formats.
+
+Forked from [Pixel Reader](https://github.com/ealang/pixel-reader) by ealang, and licensed
+under the same terms (GPL-3.0). bebook adds a cover-art library view, real text shaping and
+layout (FreeType + HarfBuzz, Knuth–Plass line breaking, hyphenation, italics/bold), and
+OnionOS Recents integration.
 
 ![Screenshot](resources/demo.gif)
 
 ## Miyoo Mini Installation
 
-Supports Onion, MiniUI, and the default/factory OS.
+1. Extract `bebook_onion_vxxx.zip` into the root of your SD card.
+2. Put your `.epub` files in `Roms/EBOOK`.
+3. Boot your device. `bebook` appears in the apps list, and a `Books` system appears
+   alongside your consoles — launching a book from there makes it show up in OnionOS
+   Recents, with its cover as box art.
 
-1. [Download the latest release](https://github.com/ealang/pixel-reader/releases). Make sure to get the correct zip file for your OS. For Onion or default/factory OS: `pixel_reader_onion_xxx.zip`. For MiniUI: `pixel_reader_miniui_xxx.zip`. 
-2. Extract the zip into the root of your SD card.
-3. Boot your device, and the app should now show up in the apps/tools list.
-
-The default location for book files is `Media/Books`.
+The canonical location for book files is `Roms/EBOOK`.
 
 ## Development Reference
 
@@ -20,7 +25,8 @@ The default location for book files is `Media/Books`.
 
 Install dependencies (Ubuntu):
 ```
-apt install make g++ libxml2-dev libzip-dev libsdl1.2-dev libsdl-ttf2.0-dev libsdl-image1.2-dev
+apt install make g++ libxml2-dev libzip-dev libsdl1.2-dev libsdl-image1.2-dev \
+            libfreetype-dev libharfbuzz-dev
 ```
 
 Build:
@@ -28,11 +34,12 @@ Build:
 make -j
 ```
 
-Find app in `build/reader`.
+Find app in `build/bebook`. It honours `SCREEN_WIDTH` / `SCREEN_HEIGHT` env vars, so
+`SCREEN_WIDTH=640 SCREEN_HEIGHT=480 ./build/bebook` reproduces the device layout.
 
 ### Miyoo Mini Cross-Compile
 
-Cross-compile env is provided by [shauninman/union-miyoomini-toolchain](https://github.com/shauninman/union-miyoomini-toolchain). Docker is required.
+Cross-compile env is provided by [shauninman/union-miyoomini-toolchain](https://github.com/shauninman/union-miyoomini-toolchain). Docker or Podman is required.
 
 Fetch git submodules:
 ```

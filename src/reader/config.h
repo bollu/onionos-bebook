@@ -19,11 +19,11 @@
 
 #define DEFAULT_COLOR_THEME "night_contrast"
 
-#define CONFIG_FILE_PATH "reader.cfg"
-#define FALLBACK_STORE_PATH ".pixel_reader_store"
+#define CONFIG_FILE_PATH "bebook.cfg"
+#define FALLBACK_STORE_PATH ".bebook_store"
 
 #if PLATFORM_MIYOO_MINI
-    #define DEFAULT_BROWSE_PATH "/mnt/SDCARD/Media/Books/"
+    #define DEFAULT_BROWSE_PATH "/mnt/SDCARD/Roms/EBOOK/"
     #define EXTRA_FONTS_LIST    {"/customer/app/wqy-microhei.ttc"}
 #else
     #define DEFAULT_BROWSE_PATH std::filesystem::current_path() / ""

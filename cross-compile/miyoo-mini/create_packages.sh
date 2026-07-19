@@ -21,7 +21,7 @@ stage_common() {
     local STAGE_ROOT=$1
     local STAGE_APP=$2
 
-    mkdir -p $STAGE_ROOT/Media/Books
+    mkdir -p $STAGE_ROOT/Roms/EBOOK/Imgs
     mkdir -p $STAGE_APP
     mkdir -p $STAGE_APP/lib
     mkdir -p $STAGE_APP/resources/fonts
@@ -30,7 +30,7 @@ stage_common() {
     cp -v resources/fonts/*.txt $STAGE_APP/resources/fonts
 
     cp -v README.md           $STAGE_APP
-    cp -v README.md           $STAGE_ROOT/Media/Books/
+    cp -v README.md           $STAGE_ROOT/Roms/EBOOK/
     cp -v cross-compile/miyoo-mini/launch.sh $STAGE_APP/
 
     local LIB_SRC=cross-compile/miyoo-mini/lib
@@ -41,12 +41,12 @@ stage_common() {
     cp -v $LIB_SRC/libz.so.1    $STAGE_APP/lib
     cp -v $LIB_SRC/libzip.so.5  $STAGE_APP/lib
 
-    cp -v build/reader $STAGE_APP/
+    cp -v build/bebook $STAGE_APP/
 }
 
 create_onion_pkg() {
     local STAGE_ROOT=/tmp/staging_onion
-    local STAGE_APP=$STAGE_ROOT/App/PixelReader
+    local STAGE_APP=$STAGE_ROOT/App/BeBook
 
     echo "------------------------------------------"
     echo "Onion: Staging to $STAGE_ROOT"
@@ -55,17 +55,17 @@ create_onion_pkg() {
     stage_common $STAGE_ROOT $STAGE_APP
 
     cp -v resources/icon/icon.png $STAGE_APP/icon.png
-    cp -v cross-compile/miyoo-mini/onion_reader.cfg $STAGE_APP/reader.cfg
+    cp -v cross-compile/miyoo-mini/onion_bebook.cfg $STAGE_APP/bebook.cfg
     cat cross-compile/miyoo-mini/config.json | sed "s/VERSION/${VERSION}/" | tee $STAGE_APP/config.json
 
-    local FILENAME="pixel_reader_onion_v${VERSION}.zip"
+    local FILENAME="bebook_onion_v${VERSION}.zip"
     (cd $STAGE_ROOT && zip -r $FILENAME .)
     cp -v $STAGE_ROOT/$FILENAME build/
 }
 
 create_miniui_pkg() {
     local STAGE_ROOT=/tmp/staging_miniui
-    local STAGE_APP=$STAGE_ROOT/Tools/PixelReader.pak
+    local STAGE_APP=$STAGE_ROOT/Tools/BeBook.pak
 
     echo "------------------------------------------"
     echo "MiniUI: Staging to $STAGE_ROOT"
@@ -74,9 +74,9 @@ create_miniui_pkg() {
     stage_common $STAGE_ROOT $STAGE_APP
 
     echo $VERSION > $STAGE_APP/version
-    cp -v cross-compile/miyoo-mini/miniui_reader.cfg $STAGE_APP/reader.cfg
+    cp -v cross-compile/miyoo-mini/miniui_bebook.cfg $STAGE_APP/bebook.cfg
 
-    local FILENAME="pixel_reader_miniui_v${VERSION}.zip"
+    local FILENAME="bebook_miniui_v${VERSION}.zip"
     (cd $STAGE_ROOT && zip -r $FILENAME .)
     cp -v $STAGE_ROOT/$FILENAME build/
 }
