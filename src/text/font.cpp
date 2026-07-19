@@ -4,9 +4,10 @@
 #include "./shaper.h"
 #include "./text_render.h"
 
-#include <deque>
 #include "util/str_utils.h"
 
+#include <cstring>
+#include <deque>
 #include <filesystem>
 #include <unordered_map>
 

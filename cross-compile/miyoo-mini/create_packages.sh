@@ -33,13 +33,16 @@ stage_common() {
     cp -v README.md           $STAGE_ROOT/Roms/EBOOK/
     cp -v cross-compile/miyoo-mini/launch.sh $STAGE_APP/
 
+    # SDL_image is gone: images decode through the vendored stb_image, so neither it
+    # nor libjpeg is linked any more. FreeType is new -- the text engine links it
+    # directly. The firmware ships one for its own SDL_ttf, but relying on that would
+    # mean running against whatever version happens to be there, so bundle ours.
     local LIB_SRC=cross-compile/miyoo-mini/lib
-    cp -v $LIB_SRC/libSDL_image-1.2.so.0 $STAGE_APP/lib
-    cp -v $LIB_SRC/libjpeg.so.8 $STAGE_APP/lib
     cp -v $LIB_SRC/liblzma.so.5 $STAGE_APP/lib
     cp -v $LIB_SRC/libxml2.so.2 $STAGE_APP/lib
     cp -v $LIB_SRC/libz.so.1    $STAGE_APP/lib
     cp -v $LIB_SRC/libzip.so.5  $STAGE_APP/lib
+    cp -v $PREFIX/lib/libfreetype.so.6 $STAGE_APP/lib
 
     cp -v build/bebook $STAGE_APP/
 }
