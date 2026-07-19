@@ -5,6 +5,8 @@
 #include "./text_render.h"
 
 #include <deque>
+#include "util/str_utils.h"
+
 #include <filesystem>
 #include <unordered_map>
 
@@ -189,6 +191,74 @@ int font_ascent(const Font *font)
     Engine &e = Engine::instance();
     FaceId face = e.faces().primary_face(font->family, font->style);
     return e.faces().metrics(face, font->size_px).ascent;
+}
+
+int draw_text_justified(
+    SDL_Surface *dst,
+    const Font *font,
+    const char *utf8,
+    uint32_t length,
+    Fixed extra_total,
+    uint32_t gaps,
+    bool trailing_hyphen,
+    int x,
+    int baseline_y,
+    SDL_Color fg,
+    SDL_Color bg,
+    const SDL_Rect *clip
+)
+{
+    if (!dst || !font || !utf8 || length == 0)
+    {
+        return x;
+    }
+
+    Engine &e = Engine::instance();
+
+    std::vector<PositionedGlyph> glyphs;
+    e.shaper().shape(font->family, font->style, font->size_px, utf8, length, 0, glyphs);
+
+    if (gaps > 0 && extra_total != 0)
+    {
+        // Split the adjustment exactly: every gap gets the same whole number of 1/64px
+        // units, and the leftover units are handed out one per gap from the left. The
+        // widths therefore differ by at most 1/64px, and their sum is exactly
+        // `extra_total` -- so the line ends precisely on the column edge.
+        const Fixed per_gap = extra_total / static_cast<Fixed>(gaps);
+        Fixed remainder = extra_total - per_gap * static_cast<Fixed>(gaps);
+        const Fixed remainder_step = remainder >= 0 ? 1 : -1;
+
+        for (auto &g : glyphs)
+        {
+            if (g.cluster >= length || !is_whitespace(utf8[g.cluster]))
+            {
+                continue;
+            }
+
+            g.x_advance += per_gap;
+            if (remainder != 0)
+            {
+                g.x_advance += remainder_step;
+                remainder -= remainder_step;
+            }
+        }
+    }
+
+    if (trailing_hyphen)
+    {
+        // The hyphen exists only in the rendered line, never in the source text, so that
+        // the reader's address arithmetic -- which counts source characters -- is not
+        // disturbed by a break decision.
+        e.shaper().shape(font->family, font->style, font->size_px, "-", 1, 0, glyphs);
+    }
+
+    TextPalette palette;
+    palette.build(dst->format, fg, bg);
+
+    const Fixed end = draw_glyphs_shaded(
+        dst, glyphs, int_to_fixed(x), baseline_y, e.atlas(), font->size_px, palette, clip
+    );
+    return fixed_round(end);
 }
 
 int draw_text(

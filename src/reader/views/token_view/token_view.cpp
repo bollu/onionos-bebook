@@ -4,6 +4,7 @@
 #include "./token_view_styling.h"
 
 #include "doc_api/doc_reader.h"
+#include "reader/config.h"
 #include "reader/system_styling.h"
 #include "reader/shoulder_keymap.h"
 #include "sys/keymap.h"
@@ -11,15 +12,51 @@
 #include "util/sdl_utils.h"
 #include "util/throttled.h"
 
+#include "text/hyphenate.h"
+#include "text/line_break.h"
+
 #include <stdexcept>
+
 namespace {
 
-bool line_fits_on_screen(text::Font *font, int avail_width, const char *s, uint32_t len)
+// Lays out one paragraph with the current font and column.
+//
+// The measurement callback hands the breaker exact 26.6 widths of arbitrary byte ranges.
+// The old SDL_ttf path could not do this: TTF_SizeUTF8 only took C strings, so measuring
+// a slice meant casting away const and poking a temporary NUL into the caller's buffer.
+std::vector<text::Line> layout_paragraph_with(
+    text::Font *font,
+    int avail_width,
+    bool justify,
+    bool hyphenate,
+    const char *s,
+    uint32_t len
+)
 {
-    // Measured from the exact 26.6 shaped advance. The old SDL_ttf path had to
-    // temporarily poke a NUL into the caller's buffer (casting away const) because
-    // TTF_SizeUTF8 only accepted C strings; the shaper takes an explicit length.
-    return text::text_width(font, s, len) <= text::int_to_fixed(avail_width);
+    text::BreakOptions options;
+    options.line_width = text::int_to_fixed(avail_width);
+    options.hyphenate = hyphenate;
+    options.hyphen_width = text::text_width(font, "-", 1);
+    options.first_line_indent =
+        text::int_to_fixed(static_cast<int>(font->size_px) * PARAGRAPH_INDENT_PERCENT / 100);
+
+    auto lines = text::break_paragraph(
+        s, len,
+        [font, s](uint32_t offset, uint32_t length) {
+            return text::text_width(font, s + offset, length);
+        },
+        options,
+        hyphenate ? text::HyphenateFn(text::hyphenate_word) : nullptr
+    );
+
+    if (!justify)
+    {
+        for (auto &line : lines)
+        {
+            line.target_width = line.natural_width;
+        }
+    }
+    return lines;
 }
 
 }  // namespace
@@ -33,8 +70,11 @@ struct TokenViewState
 
     text::Font *current_font = nullptr;
 
-    const int line_padding = 4;
+    // Side margin. Was 4px, which ran the text into the bezel.
+    const int margin_x = TEXT_MARGIN_X;
     int line_height;
+
+    int text_width() const { return SCREEN_WIDTH - 2 * margin_x; }
 
     TokenLineScroller line_scroller;
 
@@ -81,7 +121,7 @@ struct TokenViewState
               if (change_id == SystemStyling::ChangeId::FONT_SIZE || change_id == SystemStyling::ChangeId::FONT_NAME)
               {
                   current_font = this->sys_styling.get_loaded_font();
-                  line_height = detect_line_height(current_font) + line_padding;
+                  line_height = detect_line_height(current_font) * LINE_HEIGHT_PERCENT / 100;
                   line_scroller.set_line_height_pixels(line_height);
                   line_scroller.reset_buffer();  // need to re-wrap lines if font-size changed
               }
@@ -91,14 +131,16 @@ struct TokenViewState
               needs_render = true;
           })),
           current_font(sys_styling.get_loaded_font()),
-          line_height(detect_line_height(sys_styling.get_font_name(), sys_styling.get_font_size()) + line_padding),
+          line_height(detect_line_height(sys_styling.get_font_name(), sys_styling.get_font_size()) * LINE_HEIGHT_PERCENT / 100),
           line_scroller(
               reader,
               address,
               [this](const char *s, uint32_t len) {
-                  return line_fits_on_screen(
+                  return layout_paragraph_with(
                       current_font,
-                      SCREEN_WIDTH - line_padding * 2,
+                      text_width(),
+                      this->token_view_styling.get_justify(),
+                      this->token_view_styling.get_hyphenate(),
                       s,
                       len
                   );
@@ -139,7 +181,13 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
     text::Font *font = state->current_font;
     const auto &theme = state->sys_styling.get_loaded_color_theme();
     const int line_height = state->line_height;
-    const int line_padding = state->line_padding;
+    const int margin_x = state->margin_x;
+    const int ascent = text::font_ascent(font);
+
+    // Leading is added around the glyphs, so centre the text within the line box
+    // instead of hanging it from the top; otherwise extra leading pushes every line
+    // down and the page looks top-heavy.
+    const int leading_above = (line_height - detect_line_height(font)) / 2;
 
     // Clear screen
     {
@@ -166,22 +214,31 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
             {
                 const auto *text_line = static_cast<const TextLine *>(line);
                 const char *s = text_line->text.c_str();
+                const uint32_t len = static_cast<uint32_t>(text_line->text.size());
 
-                int x = line_padding;
+                int x = margin_x;
                 if (text_line->centered)
                 {
                     int w = 0;
                     text::text_size(font, s, &w, nullptr);
-                    x += (SCREEN_WIDTH - 2 * line_padding - w) / 2;
+                    x += (state->text_width() - w) / 2;
                 }
 
                 // Drawn straight onto the destination rather than into a per-line
                 // surface that is then blitted: no allocation on the scroll path, and
                 // glyphs keep their fractional horizontal positions instead of being
                 // snapped to an integer surface origin.
-                text::draw_text(
-                    dest_surface, font, s,
-                    x, line_y + line_padding / 2 + text::font_ascent(font),
+                //
+                // target_width equals natural_width for the last line of a paragraph and
+                // for centred headings, so those come out ragged without a special case.
+                const text::Fixed extra = text_line->centered
+                    ? 0
+                    : text_line->target_width - text_line->natural_width;
+
+                text::draw_text_justified(
+                    dest_surface, font, s, len,
+                    extra, text_line->stretch_gaps, text_line->trailing_hyphen,
+                    x, line_y + leading_above + ascent,
                     theme.main_text, theme.background
                 );
             }
@@ -260,7 +317,7 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
         line_y = padding_y + num_text_display_lines * line_height;
         SDL_Rect title_crop_rect = {0, 0, 0, (Uint16)line_height};
 
-        const int title_baseline = line_y + line_padding / 2 + text::font_ascent(font);
+        const int title_baseline = line_y + leading_above + ascent;
 
         // Progress
         {
@@ -272,11 +329,11 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
 
             text::draw_text(
                 dest_surface, font, percent_str,
-                SCREEN_WIDTH - percent_w - line_padding, title_baseline,
+                SCREEN_WIDTH - percent_w - margin_x, title_baseline,
                 theme.secondary_text, theme.background
             );
 
-            title_crop_rect.w = SCREEN_WIDTH - line_padding * 2 - percent_w;
+            title_crop_rect.w = SCREEN_WIDTH - margin_x * 2 - percent_w;
         }
 
         // Toc item. Clipped rather than cropped from an oversized surface, so a long
@@ -284,7 +341,7 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
         if (state->title.size() > 0)
         {
             SDL_Rect clip = {
-                static_cast<Sint16>(line_padding),
+                static_cast<Sint16>(margin_x),
                 static_cast<Sint16>(line_y),
                 static_cast<Uint16>(title_crop_rect.w > 0 ? title_crop_rect.w : 0),
                 static_cast<Uint16>(line_height)
@@ -292,7 +349,7 @@ bool TokenView::render(SDL_Surface *dest_surface, bool force_render)
 
             text::draw_text(
                 dest_surface, font, state->title.c_str(),
-                line_padding, title_baseline,
+                margin_x, title_baseline,
                 theme.secondary_text, theme.background,
                 &clip
             );

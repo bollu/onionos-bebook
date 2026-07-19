@@ -81,6 +81,32 @@ surface_unique_ptr render_text_shaded(
     SDL_PixelFormat *format = nullptr
 );
 
+// Draws a laid-out line, spreading `extra_total` (which may be negative) evenly across
+// the line's inter-word gaps to justify it, and optionally appending the hyphen that a
+// discretionary break introduced.
+//
+// The distribution is exact: pen positions are 26.6 throughout, so the remainder after
+// dividing by the gap count is handed out a single 1/64px unit at a time rather than
+// being rounded away. That is what stops justified spacing from looking uneven, which
+// is unavoidable when glyph positions can only land on whole pixels.
+//
+// `length` bounds the slice explicitly, so a line may point into the middle of the
+// paragraph buffer without needing a NUL.
+int draw_text_justified(
+    SDL_Surface *dst,
+    const Font *font,
+    const char *utf8,
+    uint32_t length,
+    Fixed extra_total,
+    uint32_t gaps,
+    bool trailing_hyphen,
+    int x,
+    int baseline_y,
+    SDL_Color fg,
+    SDL_Color bg,
+    const SDL_Rect *clip = nullptr
+);
+
 // Draws straight onto `dst` with no intermediate surface. Preferred for the reader's
 // hot path; returns the pen x after the last glyph.
 int draw_text(

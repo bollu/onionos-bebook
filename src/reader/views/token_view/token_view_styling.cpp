@@ -6,17 +6,22 @@ struct TokenViewStylingState
 {
     bool show_title_bar;
     ProgressReporting progress_reporting;
+    bool justify;
+    bool hyphenate;
 
     uint32_t next_subscriber_id = 1;
     std::unordered_map<uint32_t, std::function<void()>> subscribers;
 
-    TokenViewStylingState(bool show_title_bar, ProgressReporting progress_reporting)
-        : show_title_bar(show_title_bar), progress_reporting(progress_reporting)
+    TokenViewStylingState(bool show_title_bar, ProgressReporting progress_reporting, bool justify, bool hyphenate)
+        : show_title_bar(show_title_bar),
+          progress_reporting(progress_reporting),
+          justify(justify),
+          hyphenate(hyphenate)
     {}
 };
 
-TokenViewStyling::TokenViewStyling(bool show_title_bar, ProgressReporting progress_reporting)
-    : state(std::make_unique<TokenViewStylingState>(show_title_bar, progress_reporting))
+TokenViewStyling::TokenViewStyling(bool show_title_bar, ProgressReporting progress_reporting, bool justify, bool hyphenate)
+    : state(std::make_unique<TokenViewStylingState>(show_title_bar, progress_reporting, justify, hyphenate))
 {
 }
 
@@ -56,6 +61,34 @@ void TokenViewStyling::set_progress_reporting(ProgressReporting progress_reporti
     if (state->progress_reporting != progress_reporting)
     {
         state->progress_reporting = progress_reporting;
+        notify_subscribers();
+    }
+}
+
+bool TokenViewStyling::get_justify() const
+{
+    return state->justify;
+}
+
+void TokenViewStyling::set_justify(bool justify)
+{
+    if (state->justify != justify)
+    {
+        state->justify = justify;
+        notify_subscribers();
+    }
+}
+
+bool TokenViewStyling::get_hyphenate() const
+{
+    return state->hyphenate;
+}
+
+void TokenViewStyling::set_hyphenate(bool hyphenate)
+{
+    if (state->hyphenate != hyphenate)
+    {
+        state->hyphenate = hyphenate;
         notify_subscribers();
     }
 }

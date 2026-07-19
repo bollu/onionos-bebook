@@ -17,6 +17,24 @@
 #define DIALOG_PADDING       25
 #define DIALOG_BORDER_WIDTH  3
 
+// Reading page geometry.
+//
+// The previous 4px side margin was the single most conspicuous thing about the reading
+// page: text ran into the bezel with no breathing room. 28px on a 640px panel leaves a
+// measure of ~584px, which at the default size is around 60 characters -- close to the
+// 45-75 that centuries of book typography converged on.
+#define TEXT_MARGIN_X   28
+
+// Leading as a percentage of the font's natural line height. Book texts are set looser
+// than the font's own default, which is tuned for UI density.
+#define LINE_HEIGHT_PERCENT 125
+
+// First-line indent, as a percentage of the font size (i.e. roughly of an em).
+#define PARAGRAPH_INDENT_PERCENT 0
+
+#define DEFAULT_JUSTIFY    true
+#define DEFAULT_HYPHENATE  true
+
 #define DEFAULT_COLOR_THEME "night_contrast"
 
 #define CONFIG_FILE_PATH "bebook.cfg"

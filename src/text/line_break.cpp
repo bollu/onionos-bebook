@@ -495,7 +495,14 @@ static bool try_total_fit(
             }
         }
 
-        sum_width += item.width;
+        // A penalty's width is the material that appears *only if* the line ends there --
+        // the hyphen. It must not enter the running total, or every line following a
+        // hyphenation point is measured wider than it really is, by one phantom hyphen
+        // per point passed. It is added instead when scoring a break at that penalty.
+        if (item.type != ItemType::Penalty)
+        {
+            sum_width += item.width;
+        }
         if (item.type == ItemType::Glue)
         {
             sum_stretch += item.stretch;
@@ -531,11 +538,20 @@ static bool try_total_fit(
         uint32_t gaps = 0;
         for (size_t i = start_item; i < break_item; ++i)
         {
-            natural += items[i].width;
+            // Penalties passed over contribute nothing; only one taken at the end of the
+            // line does, and that is added below.
+            if (items[i].type != ItemType::Penalty)
+            {
+                natural += items[i].width;
+            }
             if (items[i].type == ItemType::Glue)
             {
                 ++gaps;
             }
+        }
+        if (items[break_item].type == ItemType::Penalty)
+        {
+            natural += items[break_item].width;
         }
 
         Line line;
@@ -590,23 +606,28 @@ std::vector<Line> break_paragraph(
         ? options.emergency_stretch
         : options.line_width / 4;
 
-    const std::vector<Item> plain = build_items(text, length, measure, options, nullptr);
+    const bool can_hyphenate = options.hyphenate && hyphenate != nullptr;
 
-    // Pass 1: no hyphenation, tight tolerance. Most prose is set here.
-    if (try_total_fit(plain, options, 1.0, 0, lines))
+    // Discretionary breaks are offered from the first pass rather than being held back
+    // for a retry, which is where TeX puts them. TeX can afford to: its default measure
+    // is wide enough that most paragraphs set acceptably without breaking any word. At
+    // this screen's ~60 characters they frequently do not, and deferring hyphenation
+    // means the tight first pass succeeds with visibly loose spacing and the hyphenated
+    // pass is never reached. Offering them throughout costs nothing, because
+    // hyphen_penalty already makes the breaker take one only where it genuinely pays.
+    const std::vector<Item> items = build_items(
+        text, length, measure, options, can_hyphenate ? hyphenate : nullptr
+    );
+
+    // Pass 1: tight spacing. Most prose is set here.
+    if (try_total_fit(items, options, options.pretolerance, 0, lines))
     {
         return lines;
     }
 
-    const bool can_hyphenate = options.hyphenate && hyphenate != nullptr;
-    const std::vector<Item> hyphenated_storage =
-        can_hyphenate ? build_items(text, length, measure, options, hyphenate)
-                      : std::vector<Item>();
-    const std::vector<Item> &hyphenated = can_hyphenate ? hyphenated_storage : plain;
-
-    // Pass 2: allow hyphenation and looser spacing.
+    // Pass 2: allow looser spacing.
     lines.clear();
-    if (try_total_fit(hyphenated, options, options.tolerance, 0, lines))
+    if (try_total_fit(items, options, options.tolerance, 0, lines))
     {
         return lines;
     }
@@ -614,13 +635,13 @@ std::vector<Line> break_paragraph(
     // Pass 3: permit lines that cannot stretch at all, e.g. a single word wider than
     // half the column, which a narrow measure produces constantly.
     lines.clear();
-    if (try_total_fit(hyphenated, options, options.tolerance, emergency, lines))
+    if (try_total_fit(items, options, options.tolerance, emergency, lines))
     {
         return lines;
     }
 
     // Nothing fits: set it greedily so the reader still shows something.
-    lines = break_greedy(hyphenated, options);
+    lines = break_greedy(items, options);
     if (lines.empty())
     {
         lines.push_back(Line{0, length, false, 0, 0, 0});

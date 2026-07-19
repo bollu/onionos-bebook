@@ -1,7 +1,6 @@
 #include "./token_line_scroller.h"
 
 #include "doc_api/token_addressing.h"
-#include "reader/text_wrap.h"
 #include "sys/screen.h"
 #include "util/sdl_utils.h"
 #include "util/str_utils.h"
@@ -112,20 +111,29 @@ std::vector<std::unique_ptr<DisplayLine>> TokenLineScroller::render_display_line
 
         DocAddr address = token.address;
         std::vector<std::unique_ptr<DisplayLine>> lines;
-        wrap_lines(text.c_str(), line_fits, [type=token.type, &lines, &address, extra_text_width](const char *str, uint32_t len) {
-            std::string line_text(str, len);
-            bool centered = type == TokenType::Header;
 
-            lines.push_back(
-                std::make_unique<TextLine>(address, line_text, centered)
-            );
+        const bool centered = token.type == TokenType::Header;
 
+        for (const auto &laid_out : layout_paragraph(text.c_str(), static_cast<uint32_t>(text.size())))
+        {
+            std::string line_text = text.substr(laid_out.offset, laid_out.length);
+
+            auto display_line = std::make_unique<TextLine>(address, line_text, centered);
+            display_line->trailing_hyphen = laid_out.trailing_hyphen;
+            display_line->natural_width = laid_out.natural_width;
+            display_line->target_width = laid_out.target_width;
+            display_line->stretch_gaps = laid_out.stretch_gaps;
+            lines.push_back(std::move(display_line));
+
+            // Addresses advance by the non-whitespace characters a line consumed, which
+            // does not depend on where the breaks fell. That is what lets the line
+            // breaker change without moving any saved reading position.
             address += get_address_width(line_text);
             if (lines.size() == 1)
             {
                 address -= extra_text_width;
             }
-        });
+        }
 
         return lines;
     }
@@ -198,12 +206,12 @@ void TokenLineScroller::initialize_buffer_at(DocAddr address)
 TokenLineScroller::TokenLineScroller(
     const std::shared_ptr<DocReader> reader,
     DocAddr address,
-    std::function<bool(const char *, uint32_t)> line_fits,
+    std::function<std::vector<text::Line>(const char *, uint32_t)> layout_paragraph,
     uint32_t line_height_pixels
 ) : reader(reader),
     forward_it(nullptr),
     backward_it(nullptr),
-    line_fits(line_fits),
+    layout_paragraph(std::move(layout_paragraph)),
     line_height_pixels(line_height_pixels)
 {
     initialize_buffer_at(address);

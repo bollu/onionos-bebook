@@ -47,8 +47,11 @@ struct BreakOptions
     int final_hyphen_demerits = 5000;    // hyphen on the second-to-last line
     int adjacent_fitness_demerits = 100; // very loose line beside a very tight one
 
-    // Maximum tolerated stretch ratio. TeX's \tolerance, scaled: a line may stretch its
-    // spaces by at most this multiple of their designed stretchability.
+    // Maximum tolerated stretch ratio, i.e. the multiple of its designed stretchability
+    // by which a line's spaces may be opened up. The first pass insists on
+    // `pretolerance` and only falls back to `tolerance` if the paragraph cannot be set
+    // that tightly.
+    double pretolerance = 1.0;
     double tolerance = 2.5;
 
     // Width of the hyphen the renderer will append when a discretionary break is taken.

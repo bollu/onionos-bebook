@@ -15,7 +15,7 @@ class TokenViewStyling
     void notify_subscribers() const;
 
 public:
-    TokenViewStyling(bool show_title_bar, ProgressReporting progress_reporting);
+    TokenViewStyling(bool show_title_bar, ProgressReporting progress_reporting, bool justify, bool hyphenate);
     virtual ~TokenViewStyling();
 
     // Title bar
@@ -25,6 +25,14 @@ public:
     // Progress reporting
     ProgressReporting get_progress_reporting() const;
     void set_progress_reporting(ProgressReporting progress_reporting);
+
+    // Justification. Changing either of these invalidates the laid-out lines, so the
+    // view re-runs the paragraph breaker rather than just repainting.
+    bool get_justify() const;
+    void set_justify(bool justify);
+
+    bool get_hyphenate() const;
+    void set_hyphenate(bool hyphenate);
 
     // Subscribe to any changes
     uint32_t subscribe_to_changes(std::function<void()> callback);

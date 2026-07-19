@@ -9,6 +9,8 @@ namespace
 {
 
 constexpr const char *SETTINGS_KEY_SHOW_TITLE_BAR = "show_title_bar";
+constexpr const char *SETTINGS_KEY_JUSTIFY = "justify";
+constexpr const char *SETTINGS_KEY_HYPHENATE = "hyphenate";
 constexpr const char *SETTINGS_SHOULDER_KEYMAP = "shoulder_keymap";
 constexpr const char *SETTINGS_KEY_COLOR_THEME = "color_theme";
 constexpr const char *SETTINGS_KEY_FONT_NAME = "font_name";
@@ -30,6 +32,36 @@ std::optional<bool> settings_get_show_title_bar(const StateStore &state_store)
 void settings_set_show_title_bar(StateStore &state_store, bool show_title_bar)
 {
     state_store.set_setting(SETTINGS_KEY_SHOW_TITLE_BAR, show_title_bar ? "true" : "false");
+}
+
+std::optional<bool> settings_get_justify(const StateStore &state_store)
+{
+    const auto &opt = state_store.get_setting(SETTINGS_KEY_JUSTIFY);
+    if (!opt)
+    {
+        return std::nullopt;
+    }
+    return *opt == "true";
+}
+
+void settings_set_justify(StateStore &state_store, bool justify)
+{
+    state_store.set_setting(SETTINGS_KEY_JUSTIFY, justify ? "true" : "false");
+}
+
+std::optional<bool> settings_get_hyphenate(const StateStore &state_store)
+{
+    const auto &opt = state_store.get_setting(SETTINGS_KEY_HYPHENATE);
+    if (!opt)
+    {
+        return std::nullopt;
+    }
+    return *opt == "true";
+}
+
+void settings_set_hyphenate(StateStore &state_store, bool hyphenate)
+{
+    state_store.set_setting(SETTINGS_KEY_HYPHENATE, hyphenate ? "true" : "false");
 }
 
 std::optional<std::string> settings_get_shoulder_keymap(const StateStore &state_store)

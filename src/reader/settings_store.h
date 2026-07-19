@@ -12,6 +12,12 @@ struct StateStore;
 std::optional<bool> settings_get_show_title_bar(const StateStore &state_store);
 void settings_set_show_title_bar(StateStore &state_store, bool show_title_bar);
 
+std::optional<bool> settings_get_justify(const StateStore &state_store);
+void settings_set_justify(StateStore &state_store, bool justify);
+
+std::optional<bool> settings_get_hyphenate(const StateStore &state_store);
+void settings_set_hyphenate(StateStore &state_store, bool hyphenate);
+
 // Shoulder keymap
 std::optional<std::string> settings_get_shoulder_keymap(const StateStore &state_store);
 void settings_set_shoulder_keymap(StateStore &state_store, std::string keymap);
